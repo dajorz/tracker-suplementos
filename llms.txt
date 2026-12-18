@@ -1,0 +1,28 @@
+# NutriChollos
+
+> Tracker independiente de precios reales de proteína y creatina en España. Sigue a diario los precios de HSN, MyProtein, Prozis y Zumub y los publica en una tabla con el precio actual, el mínimo registrado y el €/100 g de proteína.
+
+NutriChollos es un proyecto independiente mantenido por dajorz, ajeno a las tiendas que sigue. Los precios los captura cada día el propio tracker; no son PVP de referencia ni precios tachados por la tienda. Pueden tener retraso: el precio de la página de cada tienda es el que vale.
+
+## Qué cubre
+
+- Tiendas: HSN, MyProtein, Prozis y Zumub.
+- Categorías: creatina monohidrato (incluida Creapure®), whey concentrada, whey isolate, clear whey, caseína y proteína de soja aislada.
+- Mínimo registrado: el precio más bajo observado desde que se sigue cada producto.
+- €/100 g de proteína: el precio normalizado por el contenido proteico real, para comparar formatos distintos.
+
+## Dónde consultar los precios
+
+- [NutriChollos](https://dajorz.github.io/tracker-suplementos/): la tabla de precios actualizada a diario, con la explicación de cómo leerla.
+
+## Licencia
+
+Los datos se publican bajo [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): se pueden citar y reutilizar sin fines comerciales, indicando la fuente (NutriChollos).
+
+## Cuentas oficiales
+
+Son las únicas cuentas oficiales de NutriChollos:
+
+- [X: @nutrichollos](https://x.com/nutrichollos)
+- [Telegram: @NutriChollos](https://t.me/NutriChollos)
+- [TikTok: @nutrichollos_tracker](https://www.tiktok.com/@nutrichollos_tracker)

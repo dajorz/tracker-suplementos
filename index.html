@@ -9,6 +9,8 @@
   <link rel="canonical" href="https://dajorz.github.io/tracker-suplementos/">
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-v1.png">
   <link rel="apple-touch-icon" href="apple-touch-icon-v1.png">
+  <!-- Agent-readable project summary (llms.txt convention); must not link raw price data. -->
+  <link rel="alternate" type="text/markdown" href="llms.txt" title="llms.txt">
 
   <!-- Removing this tag unverifies the Search Console property for this site. -->
   <meta name="google-site-verification" content="cSgx-fDLA4YAdY34hbvbbIxUvtyO9mZqllxEOzqAwjQ" />
@@ -156,6 +158,14 @@
       <p class="mt-2 text-slate-600">Escríbeme y lo añado al tracker — o cuéntame cualquier sugerencia sobre la herramienta.</p>
       <a id="suggest-product-link" href="#" class="mt-4 inline-block rounded-full bg-brand-navy px-5 py-2.5 text-brand-lime font-medium hover:bg-brand-navy-hover transition-colors">
         Proponer producto
+      </a>
+    </section>
+
+    <section class="mt-8 mb-12 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-200 text-center">
+      <h2 class="text-xl font-semibold text-brand-navy">¿Quieres conectar tu agente de IA a estos precios?</h2>
+      <p class="mt-2 text-slate-600">Si te gustaría que ChatGPT, Claude, Muse u otro asistente pudiera consultar este tracker, apúntate y te avisaremos si abrimos ese acceso.</p>
+      <a id="agent-waitlist-link" href="https://forms.gle/o1xTy6QviLc1Tpfq9" target="_blank" rel="noopener noreferrer" class="mt-4 inline-block rounded-full bg-brand-navy px-5 py-2.5 text-brand-lime font-medium hover:bg-brand-navy-hover transition-colors">
+        Apuntarme<span class="sr-only"> (formulario de Google, se abre en una ventana nueva)</span>
       </a>
     </section>
 
@@ -550,6 +560,7 @@
       var policyDialog = document.getElementById('cookie-policy-dialog');
       var policyOpenBtn = document.getElementById('cookie-policy-open');
       var telegramLink = document.getElementById('telegram-cta-link');
+      var agentWaitlistLink = document.getElementById('agent-waitlist-link');
       var gtagLoaded = false;
 
       function gtag() {
@@ -611,6 +622,11 @@
       telegramLink.addEventListener('click', function () {
         if (!gtagLoaded) return;
         gtag('event', 'join_telegram');
+      });
+
+      agentWaitlistLink.addEventListener('click', function () {
+        if (!gtagLoaded) return;
+        gtag('event', 'agent_waitlist_click');
       });
     })();
   </script>
