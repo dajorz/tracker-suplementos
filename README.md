@@ -30,7 +30,7 @@ Rows are sorted by «Valoración», best deals first and unavailable products la
 
 The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
-Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops and types come from the sheet; its «Tipo» column feeds the filter and is not shown in the table. A product with an unknown type goes to «Otros» and the run shows a warning. Without JavaScript the filters are not shown and the table is complete.
+Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops and types come from the sheet; its «Tipo» column feeds the filter and is not shown in the table. A product with an unknown type goes to «Otros» and the run shows a warning. The chosen filters are kept in the visitor's browser (`localStorage`, key `price-filters`) and applied on the next visit. Without JavaScript the filters are not shown and the table is complete.
 
 ### Local preview
 

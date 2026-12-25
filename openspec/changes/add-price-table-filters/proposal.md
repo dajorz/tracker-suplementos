@@ -8,6 +8,7 @@ La tabla mezcla 42 productos de tipos distintos. Quien busca solo creatina, o co
 
 - Encima de la tabla hay tres filtros combinables: tipo (proteína, creatina, otros), tienda y «Solo chollos».
 - Se ve cuántos productos quedan y se pueden quitar todos los filtros a la vez.
+- Los filtros elegidos se recuerdan en el navegador para la próxima visita.
 - La leyenda explica qué es «Solo chollos».
 - Sin JavaScript la tabla se ve completa, como hasta ahora.
 
@@ -19,7 +20,7 @@ Ninguna.
 
 ### Modified Capabilities
 
-- `pricing-tracker-landing-page`: requisito nuevo «Price table filters».
+- `pricing-tracker-landing-page`: requisito nuevo «Price table filters» y cambio en «Accessible cookie policy», que menciona los filtros guardados.
 
 ## Impact
 
