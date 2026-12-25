@@ -118,6 +118,8 @@
     .price-table thead th { background: #051322; color: #fff; font-weight: 700; border-bottom: 2px solid #98F13E; }
     .price-table tbody th { min-width: 10.5rem; text-align: left; font-weight: 400; white-space: normal; }
     .price-table a { text-decoration: underline; text-underline-offset: 2px; }
+    /* Inline padding: a 24px target without taller rows. */
+    .price-table td a { padding-block: 0.25rem; }
     .price-table a:hover { text-decoration-thickness: 2px; }
     .price-table a:focus-visible { outline: 2px solid #051322; outline-offset: 1px; }
     /* Row states: keep in sync with the legend below the table and RATING_CLASSES in scripts/build_site.py. */
@@ -161,7 +163,7 @@
   <!-- shared:styles:end -->
   <noscript><style>.price-filters { display: none; }</style></noscript>
 </head>
-<!-- scripts/build_site.py copies the blocks between shared:*:start and shared:*:end into creatina/ and proteina/. Keep relative URLs out of them. -->
+<!-- scripts/build_site.py copies the blocks between shared:*:start and shared:*:end into the pages of creatina/, proteina/ and producto/. Keep relative URLs out of them. -->
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
 
   <header class="w-full border-b border-slate-200 bg-white">

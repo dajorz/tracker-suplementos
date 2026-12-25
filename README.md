@@ -1,14 +1,14 @@
 # tracker-suplementos
 
-Landing page for the NutriChollos price tracker. `index.html` is the home page, `creatina/index.html` and `proteina/index.html` are the category pages, and `tailwind.css` holds their generated utility classes. The only build step at deployment inserts the prices and dates the sitemap.
+Landing page for the NutriChollos price tracker. `index.html` is the home page, `creatina/index.html` and `proteina/index.html` are the category pages, `producto/index.html` is the template of the product pages, and `tailwind.css` holds their generated utility classes. The only build step at deployment inserts the prices, generates the product pages and completes the sitemap.
 
 ## Deployment
 
-The [Publish site](.github/workflows/publish.yml) workflow reads the published Google Sheet, builds the site and deploys it to GitHub Pages. It runs three times a day, on every push to `main`, and on demand from **Actions → Publish site → Run workflow**. It never commits to the repository.
+The [Publish site](.github/workflows/publish.yml) workflow reads the published Google Sheet and the `product-media` branch, builds the site and deploys it to GitHub Pages. It runs three times a day, on every push to `main`, and on demand from **Actions → Publish site → Run workflow**. It never commits to the repository.
 
 GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
 
-Only `index.html`, the category pages, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
+Only `index.html`, the category pages, the product pages with their charts, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
 
 Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only after the visitor accepts the cookie banner.
 
@@ -24,7 +24,7 @@ Never edit `tailwind.css` by hand. The pull request check fails if it is out of 
 
 ## Price table
 
-The sheet is the only source of data. `scripts/build_site.py` replaces everything between the `price-table:start` and `price-table:end` comments in `index.html`. Adding, removing or repricing products needs no change here.
+The sheet is the only source of prices. `scripts/build_site.py` replaces everything between the `price-table:start` and `price-table:end` comments in `index.html`. Adding, removing or repricing products needs no change here.
 
 Rows are sorted by «Valoración», best deals first and unavailable products last; the order is the one of `RATING_CLASSES` in the script. Products with the same rating keep the sheet's order. Below 768 px wide, CSS lays out each row as a card.
 
@@ -38,11 +38,23 @@ Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops a
 
 The opening sentence and the «la más barata de cada tipo» list are generated. The groups (whey, casein, plant-based, Creapure®…) come from the product name, with the patterns in `CATEGORIES`. When a new product's name matches none, it is still in the table, but add its pattern so that it can be highlighted.
 
+## Product pages
+
+`/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days. In every table, «Rango de precios» links to it.
+
+The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`) and one `<slug>.png` per product. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
+
+The daily price series is private. Only its image is published: never add it to the pages, the sheet or this repository.
+
+The text lives in `producto/index.html`, which is only a template; the script fills its `product:*` comments and adds the pages to the sitemap.
+
 ### Local preview
 
 Requires Python 3.10 or later, with no packages to install:
 
 ```
+git fetch origin product-media
+mkdir -p product-media && git archive origin/product-media | tar -x -C product-media
 python scripts/build_site.py
 python -m http.server --directory _site
 ```
@@ -56,6 +68,7 @@ Nothing is published and the last valid version stays online with its update dat
 - **Could not read the published sheet:** usually temporary. Run the workflow again and check that the sheet is still published to the web.
 - **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests.
 - **Update date, number of products or missing values:** fix the sheet. If the sheet really has fewer than 10 products, change `MIN_PRODUCTS`.
+- **products.json, a slug or a chart:** the `product-media` branch is missing or damaged. Repeat the tracker's push, then run the workflow again.
 
 An unknown «Valoración» does not stop the run: the row is shown in white and the run shows a warning.
 

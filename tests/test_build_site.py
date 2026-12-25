@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 import re
 import sys
 import tempfile
@@ -14,6 +15,24 @@ import build_site  # noqa: E402
 from build_site import BuildError  # noqa: E402
 
 FIXTURE = (Path(__file__).parent / "fixtures" / "pubhtml.html").read_text(encoding="utf-8")
+
+
+# A minimal file with a PNG's signature, IHDR (1200x675) and end.
+PNG = (
+    b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + (1200).to_bytes(4, "big") + (675).to_bytes(4, "big")
+    + b"\x08\x02\0\0\0crc!" + b"\0\0\0\0IEND\xaeB`\x82"
+)
+ISOLATE = {"slug": "hsn-isolate-2kg", "shop": "HSN", "product": "100% Whey Protein Isolate (2Kg)"}
+DIET_WHEY = {"slug": "myprotein-diet-whey", "shop": "MyProtein", "product": "Impact Diet Whey (2.5kg Crema de Cookies)"}
+
+
+def write_media(folder: Path, entries) -> Path:
+    """Write a copy of the product-media branch with a chart per entry."""
+    folder.mkdir()
+    (folder / "products.json").write_text(json.dumps(entries), encoding="utf-8")
+    for entry in entries:
+        (folder / f"{entry['slug']}.png").write_bytes(PNG)
+    return folder
 
 
 def rendered_row(sheet_html: str, product: str) -> str:
@@ -221,10 +240,13 @@ class BuildTests(unittest.TestCase):
     def test_publishes_only_public_files(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "site"
-            build_site.build(FIXTURE, output)
+            build_site.build(FIXTURE, write_media(Path(folder) / "media", [ISOLATE]), output)
             self.assertEqual(
                 {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
-                {"index.html", "creatina/index.html", "proteina/index.html", "sitemap.xml", *build_site.STATIC_FILES},
+                {
+                    "index.html", "creatina/index.html", "proteina/index.html", "sitemap.xml", *build_site.STATIC_FILES,
+                    "producto/hsn-isolate-2kg/index.html", "producto/hsn-isolate-2kg/hsn-isolate-2kg.png",
+                },
             )
             page = (output / "index.html").read_text(encoding="utf-8")
         self.assertIn("100% Whey Protein Isolate (2Kg)", page)
@@ -234,19 +256,155 @@ class BuildTests(unittest.TestCase):
         self.assertIn('<link rel="stylesheet" href="tailwind.css">', page)
         self.assertNotIn("<script src=", page)
 
-    def test_sitemap_is_dated_with_the_sheet_update(self):
-        with tempfile.TemporaryDirectory() as folder:
-            build_site.build(FIXTURE, Path(folder))
-            urls = ElementTree.parse(Path(folder) / "sitemap.xml").getroot()
-        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
-        self.assertEqual([url.findtext(f"{namespace}lastmod") for url in urls], ["2026-12-25"] * 3)
-
-    def test_writes_nothing_when_the_sheet_is_invalid(self):
+    def test_sitemap_lists_every_page_with_the_sheet_date(self):
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "site"
-            with self.assertRaises(BuildError):
-                build_site.build("<html></html>", output)
-            self.assertFalse(output.exists())
+            build_site.build(FIXTURE, write_media(Path(folder) / "media", [ISOLATE]), output)
+            urls = ElementTree.parse(output / "sitemap.xml").getroot()
+        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        self.assertEqual(
+            [(url.findtext(f"{namespace}loc"), url.findtext(f"{namespace}lastmod")) for url in urls],
+            [
+                (f"https://nutrichollos.es/{path}", "2026-12-25")
+                for path in ("", "creatina/", "proteina/", "producto/hsn-isolate-2kg/")
+            ],
+        )
+
+    def test_product_that_left_the_sheet_has_no_page_and_warns(self):
+        gone = {"slug": "hsn-gone", "shop": "HSN", "product": "Retirado (1kg)"}
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()) as log:
+            output = Path(folder) / "site"
+            build_site.build(FIXTURE, write_media(Path(folder) / "media", [ISOLATE, gone]), output)
+            self.assertEqual([path.name for path in (output / "producto").iterdir()], ["hsn-isolate-2kg"])
+            for page in output.rglob("*.*ml"):
+                self.assertNotIn("hsn-gone", page.read_text(encoding="utf-8"))
+        self.assertIn("::warning::'Retirado (1kg)'", log.getvalue())
+
+    def test_writes_nothing_when_the_sheet_or_the_media_is_invalid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "site"
+            media = write_media(Path(folder) / "media", [ISOLATE])
+            for sheet_html, media_folder in (("<html></html>", media), (FIXTURE, Path(folder) / "missing")):
+                with self.subTest(media=media_folder.name), self.assertRaises(BuildError):
+                    build_site.build(sheet_html, media_folder, output)
+                self.assertFalse(output.exists())
+
+
+class ProductMediaTests(unittest.TestCase):
+    def load(self, entries, change=lambda media: None):
+        with tempfile.TemporaryDirectory() as folder:
+            media = write_media(Path(folder) / "media", entries)
+            change(media)
+            return build_site.load_product_pages(media)
+
+    def test_reads_products_and_chart_size(self):
+        page = self.load([ISOLATE, DIET_WHEY])["HSN", ISOLATE["product"]]
+        self.assertEqual((page.path, page.chart_size), ("producto/hsn-isolate-2kg/", (1200, 675)))
+
+    def test_rejects_unreadable_manifest(self):
+        cases = {"not json": "Could not read", "{}": "at least one", "[]": "at least one", '["x"]': "without slug",
+                 '[{"slug": "a", "shop": "HSN"}]': "without slug", '[{"slug": 1, "shop": "a", "product": "b"}]': "without"}
+        for text, message in cases.items():
+            with self.subTest(text=text), self.assertRaisesRegex(BuildError, message):
+                self.load([ISOLATE], lambda media: (media / "products.json").write_text(text, encoding="utf-8"))
+
+    def test_rejects_unsafe_slug(self):
+        for slug in ("Hsn", "a_b", "ñ", "a.b", "a\n"):
+            with self.subTest(slug=slug), self.assertRaisesRegex(BuildError, "invalid slug"):
+                self.load([{**ISOLATE, "slug": slug}])
+
+    def test_rejects_repeated_slug_or_product(self):
+        for other in ({**DIET_WHEY, "slug": ISOLATE["slug"]}, {**ISOLATE, "slug": "other"}):
+            with self.subTest(other=other), self.assertRaisesRegex(BuildError, "repeats"):
+                self.load([ISOLATE, other])
+
+    def test_rejects_missing_or_damaged_chart(self):
+        with self.assertRaisesRegex(BuildError, "Whey Protein Isolate.*missing"):
+            self.load([ISOLATE], lambda media: (media / "hsn-isolate-2kg.png").unlink())
+        for data in (b"", PNG[:-20], b"<html>"):
+            with self.subTest(data=data), self.assertRaisesRegex(BuildError, "not a valid PNG"):
+                self.load([ISOLATE], lambda media: (media / "hsn-isolate-2kg.png").write_bytes(data))
+
+
+class ProductPageTests(unittest.TestCase):
+    @staticmethod
+    def page(entry):
+        return build_site.ProductPage(entry["slug"], entry["shop"], entry["product"], Path(), (1200, 675))
+
+    def render(self, entry, sheet_html=FIXTURE):
+        home = (build_site.ROOT / "index.html").read_text(encoding="utf-8")
+        template = (build_site.ROOT / build_site.PRODUCT_TEMPLATE).read_text(encoding="utf-8")
+        sheet = build_site.parse_sheet(sheet_html)
+        row = next(row for row in sheet.products if row[build_site.PRODUCT].text == entry["product"])
+        return build_site.render_product_page(template, home, sheet, row, self.page(entry))
+
+    def test_figures_come_from_the_sheet(self):
+        page = self.render(ISOLATE)
+        figures = dict(re.findall(r"<div><dt>(.*?)</dt><dd>(.*?)</dd></div>", page))
+        self.assertEqual(
+            figures,
+            {
+                "Precio actual": "72,99 €",
+                "Precio por cantidad": "3,92 €/100 g prot. (2 kg · 93 %)",
+                "Valoración": "Barato para su histórico",
+                "Mínimo registrado": "69,99 € (24/12/2026)",
+                "Máximo registrado": "93,91 €",
+                "Disponibilidad (fecha del dato)": "Disponible (25/12/2026)",
+            },
+        )
+        self.assertIn('href="https://www.hsnstore.com/marcas/raw-series/100-whey-protein-isolate-2kg-sin-sabor"', page)
+
+    def test_page_is_complete(self):
+        page = self.render(ISOLATE)
+        self.assertNotRegex(page, r"<!-- (shared|product):")
+        self.assertEqual(page.count("<h1"), 1)
+        self.assertIn('src="hsn-isolate-2kg.png" width="1200" height="675"', page)
+        self.assertIn('alt="Gráfico del precio de 100% Whey Protein Isolate (2Kg) en HSN en los últimos 90 días"', page)
+        self.assertIn('<link rel="canonical" href="https://nutrichollos.es/producto/hsn-isolate-2kg/">', page)
+        self.assertIn('href="../../proteina/"', page)
+        for url in re.findall(r'(?:href|src)="([^"]+)"', page):
+            self.assertRegex(url, r"^(https://|\.\./\.\./|hsn-isolate-2kg\.png$)")
+
+    def test_metadata_has_no_changing_figures(self):
+        head = self.render(ISOLATE).split("<style>")[0]
+        self.assertNotIn("€", head)
+        self.assertNotIn("/12/2026", head)
+
+    def test_breadcrumbs_follow_the_type(self):
+        for type_, length in (("Proteína", 3), ("Otros", 2)):
+            with self.subTest(type=type_):
+                page = self.render(ISOLATE, FIXTURE.replace("<td>Proteína</td>", f"<td>{type_}</td>"))
+                data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)[1])
+                self.assertEqual(len(data["@graph"][1]["itemListElement"]), length)
+                self.assertEqual("../../proteina/" in page, length == 3)
+
+    def test_product_whose_price_never_changed(self):
+        page = self.render(DIET_WHEY)
+        self.assertIn("<dt>Mínimo registrado</dt><dd>76,49 € (25/12/2026)</dd>", page)
+        self.assertIn("<dt>Máximo registrado</dt><dd>76,49 €</dd>", page)
+
+    def test_unavailable_product_shows_its_last_known_price(self):
+        page = self.render(ISOLATE, FIXTURE.replace("Disponible (", "No disponible ("))
+        self.assertIn("<dt>Último precio conocido</dt><dd>72,99 €</dd>", page)
+
+    def test_name_is_escaped(self):
+        entry = {**ISOLATE, "product": "</script><b>"}
+        page = self.render(entry, FIXTURE.replace("100% Whey Protein Isolate (2Kg)", "&lt;/script&gt;&lt;b&gt;"))
+        self.assertNotIn("</script><b>", page)
+        self.assertIn("&lt;/script&gt;&lt;b&gt;", page)
+
+    def test_only_the_range_of_products_with_a_page_links_to_it(self):
+        sheet = build_site.parse_sheet(FIXTURE)
+        pages = {(entry["shop"], entry["product"]): self.page(entry) for entry in (ISOLATE, DIET_WHEY)}
+        table = build_site.render_table(sheet, pages=pages, root_url="../")
+        self.assertEqual(table.count('href="../producto/'), 2)
+        self.assertIn(
+            '<td role="cell"><a href="../producto/hsn-isolate-2kg/" aria-label="69,99 € [·●········] 93,91 €, histórico'
+            ' de 100% Whey Protein Isolate (2Kg)">69,99 € [·●········] 93,91 €</a></td>',
+            table,
+        )
+        self.assertIn('>Ver gráfico</a></td>', table)
+        self.assertNotIn("producto/", build_site.render_table(sheet))
 
 
 class CategoryTests(unittest.TestCase):
