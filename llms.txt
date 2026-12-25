@@ -15,6 +15,8 @@ NutriChollos es un proyecto independiente mantenido por dajorz, ajeno a las tien
 ## Dónde consultar los precios
 
 - [NutriChollos](https://dajorz.github.io/tracker-suplementos/): la tabla de precios actualizada a diario, con la explicación de cómo leerla.
+- [Precio de la creatina](https://dajorz.github.io/tracker-suplementos/creatina/): solo creatinas, ordenadas por €/kg.
+- [Precio de la proteína](https://dajorz.github.io/tracker-suplementos/proteina/): solo proteínas, ordenadas por €/100 g de proteína.
 
 ## Licencia
 

@@ -1,4 +1,4 @@
-"""Build the published site: insert the price table into index.html as real HTML.
+"""Build the published site: insert the prices into index.html and the category pages as real HTML.
 
 Usage:
     python scripts/build_site.py [--output _site] [--source saved-pubhtml.html]
@@ -30,7 +30,7 @@ SHEET_URL = (
     "/pubhtml?gid=0&single=true&widget=false&headers=false&chrome=false"
 )
 
-# Everything the site serves besides index.html and sitemap.xml, which are generated. Files not listed here are not published.
+# Everything the site serves besides sitemap.xml and the HTML pages, which are generated. Files not listed here are not published.
 STATIC_FILES = (
     "tailwind.css",
     "llms.txt",
@@ -55,7 +55,7 @@ HEADINGS = (
     "Disponibilidad (fecha del dato)",
     "Tipo",
 )
-SHOP, PRODUCT, _, PRICE, _, _, RATING, _, AVAILABILITY, TYPE = range(len(HEADINGS))
+SHOP, PRODUCT, RANGE, PRICE, UNIT_PRICE, _, RATING, MINIMUM_DATE, AVAILABILITY, TYPE = range(len(HEADINGS))
 
 # CSS class per rating, listed in the order the page shows them: best deals first.
 # The colours live in index.html, next to the legend that explains them and this order.
@@ -76,6 +76,43 @@ NO_VALUE = "—"  # What the sheet shows in a cell without data.
 # Filter options: the row's data-type value and the text of its tab, which is also the sheet's
 # «Tipo» value, in the order shown.
 PRODUCT_TYPES = {"protein": "Proteína", "creatine": "Creatina", "other": "Otros"}
+
+
+
+@dataclass(frozen=True)
+class Category:
+    """A page with the products of one type, sorted by unit price. Its source is <slug>/index.html."""
+
+    slug: str
+    product_type: str  # Key of PRODUCT_TYPES.
+    unit: str  # As the sheet writes it.
+    unit_label: str
+    # Name and pattern of the groups compared in the page. The sheet has no such column, so they come
+    # from the product name: the first match wins, and a product without one is only in the table.
+    groups: tuple[tuple[str, str], ...]
+    summary: str  # Start of the page's first sentence.
+    summary_group: str | None = None  # Group the first sentence is about; None means every product.
+
+
+CATEGORIES = (
+    Category(
+        slug="creatina",
+        product_type="creatine",
+        unit="€/kg",
+        unit_label="€/kg",
+        groups=(("Creapure®", "creapure"), ("Monohidrato sin sello Creapure®", "monohidrato|micron")),
+        summary="La creatina más barata hoy por kilo es",
+    ),
+    Category(
+        slug="proteina",
+        product_type="protein",
+        unit="€/100 g prot.",
+        unit_label="€/100 g de proteína",
+        groups=(("Vegetal", "soja|guisante|vegan|vegetal"), ("Caseína", "case[ií]n"), ("Whey", "whey|suero|evolate")),
+        summary="La proteína whey más barata hoy es",
+        summary_group="Whey",
+    ),
+)
 
 MIN_PRODUCTS = 10  # Detects a truncated sheet without blocking normal additions and removals.
 FETCH_ATTEMPTS = 3
@@ -283,7 +320,11 @@ def render_filters(products: list[list[Cell]]) -> str:
     )
 
 
-def render_table(sheet: PriceSheet) -> str:
+def render_table(sheet: PriceSheet, products: list[list[Cell]] | None = None) -> str:
+    """Render `products` in the given order, or the whole sheet with the best deals first."""
+    if products is None:
+        # sorted() is stable, so products with the same rating keep the sheet's order.
+        products = sorted(sheet.products, key=deal_rank)
     headings = "".join(f'<th scope="col" role="columnheader">{escape(heading)}</th>' for heading in HEADINGS[:TYPE])
     return "\n".join(
         [
@@ -292,8 +333,7 @@ def render_table(sheet: PriceSheet) -> str:
             f"          <caption><span>{escape(sheet.updated)}</span></caption>",
             f'          <thead role="rowgroup"><tr role="row">{headings}</tr></thead>',
             '          <tbody role="rowgroup">',
-            # sorted() is stable, so products with the same rating keep the sheet's order.
-            *(render_product(row) for row in sorted(sheet.products, key=deal_rank)),
+            *(render_product(row) for row in products),
             "          </tbody>",
             "        </table>",
             "      </div>",
@@ -311,10 +351,93 @@ def insert_table(page: str, table: str) -> str:
     return f"{before}{START_MARKER}\n      {table}\n      {END_MARKER}{after}"
 
 
+def unit_price(row: list[Cell], unit: str) -> float | None:
+    """Price per `unit`, or None if the sheet has none (capsules, for example)."""
+    match = re.match(rf"([\d.]+,\d+) {re.escape(unit)}(?!\S)", row[UNIT_PRICE].text)
+    return float(match[1].replace(".", "").replace(",", ".")) if match else None
+
+
+def category_products(sheet: PriceSheet, category: Category) -> list[list[Cell]]:
+    """The category's products: cheapest per unit first, then those without unit price, then unavailable."""
+
+    def key(row):
+        price = unit_price(row, category.unit)
+        return is_unavailable(row), price is None, price or 0
+
+    return sorted((row for row in sheet.products if product_type(row) == category.product_type), key=key)
+
+
+def product_group(row: list[Cell], category: Category) -> str | None:
+    return next((name for name, pattern in category.groups if re.search(pattern, row[PRODUCT].text, re.I)), None)
+
+
+def describe_offer(row: list[Cell], category: Category) -> str:
+    name = escape(row[PRODUCT].text)
+    if row[PRODUCT].link:
+        name = f'<a href="{escape(row[PRODUCT].link)}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-2">{name}</a>'
+    price = row[UNIT_PRICE].text.split(" ")[0]
+    return f"{name} de {escape(row[SHOP].text)}, a <strong>{price} {category.unit_label}</strong>"
+
+
+def describe_price(row: list[Cell]) -> str:
+    """Put the price in context: the cheapest product may still be expensive for its own history."""
+    price, rating = escape(row[PRICE].text), row[RATING].text
+    if rating == "En su mínimo registrado":
+        return f"Cuesta {price}, su mínimo registrado."
+    text = f"Cuesta {price}"
+    if rating not in ("", NO_VALUE):
+        text += f" (valoración: «{escape(rating[0].lower() + rating[1:])}»)"
+    minimum = re.match(r"([\d.,]+ €) \[", row[RANGE].text)
+    if minimum:
+        text += f"; su mínimo registrado es {minimum[1]}"
+        if row[MINIMUM_DATE].text not in ("", NO_VALUE):
+            text += f", del {escape(row[MINIMUM_DATE].text)}"
+    return f"{text}."
+
+
+def render_category(template: str, home: str, sheet: PriceSheet, category: Category) -> str:
+    """Fill the comments of a category page with the blocks of index.html and the sheet's data."""
+    products = category_products(sheet, category)
+    # Already sorted, so the first product of any selection is its cheapest one.
+    offers = [row for row in products if not is_unavailable(row) and unit_price(row, category.unit) is not None]
+    cheapest = {}
+    for row in offers:
+        cheapest.setdefault(product_group(row, category), row)
+    cheapest.pop(None, None)
+
+    updated = f"Actualizado el {sheet.updated_on:%d/%m/%Y}."
+    lead = cheapest.get(category.summary_group) if category.summary_group else next(iter(offers), None)
+    if lead:
+        summary = f"{category.summary} {describe_offer(lead, category)}. {updated} {describe_price(lead)}"
+        if offers[0] is not lead:
+            summary += f" Contando todos los tipos, la más barata es {describe_offer(offers[0], category)}."
+    else:
+        print(f"::warning::No available product to open the page {category.slug}/.")
+        summary = f"Ahora mismo no hay ningún producto disponible que destacar. {updated}"
+    # dict order: cheapest group first.
+    groups = "".join(f"<li><strong>{name}:</strong> {describe_offer(row, category)}</li>" for name, row in cheapest.items())
+
+    # Tailwind only sees the HTML pages: use here only classes that one of them already uses.
+    blocks = {
+        "category:summary": f'<p class="mt-1.5 max-w-4xl text-slate-700">{summary}</p>',
+        "category:table": render_table(sheet, products),
+        "category:groups": f'<ul class="mt-2">{groups}</ul>' if groups else "<p>Sin datos hoy.</p>",
+    }
+    for name, content in re.findall(r"<!-- (shared:\w+):start -->\s*(.*?)\s*<!-- \1:end -->", home, re.S):
+        blocks[name] = content
+
+    def fill(match):
+        if match[1] not in blocks:
+            raise BuildError(f"{category.slug}/index.html uses an unknown block: {match[1]}")
+        return blocks[match[1]]
+
+    return re.sub(r"<!-- ((?:shared|category):\w+) -->", fill, template)
+
+
 def add_lastmod(sitemap: str, updated_on: date) -> str:
-    """Date the only URL in the sitemap with the day of the sheet's last update."""
-    if sitemap.count("</loc>") != 1 or "<lastmod>" in sitemap:
-        raise BuildError("sitemap.xml must contain exactly one URL and no lastmod.")
+    """Date every URL in the sitemap with the day of the sheet's last update."""
+    if "</loc>" not in sitemap or "<lastmod>" in sitemap:
+        raise BuildError("sitemap.xml must contain at least one URL and no lastmod.")
     return sitemap.replace("</loc>", f"</loc>\n    <lastmod>{updated_on.isoformat()}</lastmod>")
 
 
@@ -322,14 +445,20 @@ def build(sheet_html: str, output: Path, root: Path = ROOT) -> int:
     """Write the site to `output` and return the number of products."""
     sheet = parse_sheet(sheet_html)
     content = f"{render_filters(sheet.products)}\n      {render_table(sheet)}"
-    page = insert_table((root / "index.html").read_text(encoding="utf-8"), content)
+    home = (root / "index.html").read_text(encoding="utf-8")
+    pages = {"index.html": insert_table(home, content)}
+    for category in CATEGORIES:
+        path = f"{category.slug}/index.html"
+        pages[path] = render_category((root / path).read_text(encoding="utf-8"), home, sheet, category)
     sitemap = add_lastmod((root / "sitemap.xml").read_text(encoding="utf-8"), sheet.updated_on)
     missing = [name for name in STATIC_FILES if not (root / name).is_file()]
     if missing:
         raise BuildError(f"Missing public files: {', '.join(missing)}")
 
     output.mkdir(parents=True, exist_ok=True)
-    (output / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    for path, page in pages.items():
+        (output / path).parent.mkdir(exist_ok=True)
+        (output / path).write_text(page, encoding="utf-8", newline="\n")
     (output / "sitemap.xml").write_text(sitemap, encoding="utf-8", newline="\n")
     for name in STATIC_FILES:
         shutil.copyfile(root / name, output / name)
