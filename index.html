@@ -29,7 +29,7 @@
   <meta name="twitter:title" content="Precios de creatina y proteína en España | NutriChollos">
   <meta name="twitter:description" content="NutriChollos: precios diarios de creatina y proteína en HSN, MyProtein, Prozis y Zumub, con mínimo registrado y €/100 g de proteína.">
 
-  <!-- Dataset + brand structured data: describes the price record, not the individual products (those live in a third-party iframe). sameAs must match the footer's official accounts. -->
+  <!-- Dataset + brand structured data: describes the price record, not the individual products (this is a comparison, not a shop). sameAs must match the footer's official accounts. -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -89,6 +89,24 @@
       }
     };
   </script>
+  <style>
+    .price-table-scroll { overflow-x: auto; }
+    .price-table-scroll:focus-visible { outline: 2px solid #051322; outline-offset: 2px; }
+    .price-table { width: 100%; font-size: 0.8125rem; line-height: 1.0625rem; color: #0f172a; background: #fff; }
+    .price-table caption { padding-bottom: 0.375rem; text-align: left; font-size: 0.75rem; line-height: 1rem; color: #475569; }
+    .price-table caption span { position: sticky; left: 0; }
+    .price-table th, .price-table td { padding: 0.25rem 0.5rem; border: 1px solid #cbd5e1; text-align: center; white-space: nowrap; }
+    .price-table thead th { background: #051322; color: #fff; font-weight: 600; border-bottom: 2px solid #98F13E; }
+    .price-table tbody th { min-width: 11rem; text-align: left; font-weight: 400; white-space: normal; }
+    .price-table a { text-decoration: underline; text-underline-offset: 2px; }
+    .price-table a:hover { text-decoration-thickness: 2px; }
+    .price-table a:focus-visible { outline: 2px solid #051322; outline-offset: 1px; }
+    /* Row states: keep in sync with the legend below the table and RATING_CLASSES in scripts/build_site.py. */
+    .price-table .is-minimum { background: #93c47d; }
+    .price-table .is-cheap { background: #d9ead3; }
+    .price-table .is-unavailable { background: #f3f4f6; color: #595f69; }
+    .price-table .is-unavailable > * { text-decoration: line-through; }
+  </style>
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
 
@@ -113,7 +131,7 @@
           <span aria-hidden="true">🔔</span> El bot de este tracker te avisa por Telegram si detecta un producto en su <strong class="font-semibold">mínimo registrado</strong>. Nada más.<span class="sr-only"> (se abre en una ventana nueva)</span>
         </p>
         <span class="shrink-0 inline-flex items-center justify-center gap-1.5 min-h-11 sm:min-h-0 rounded-full bg-brand-navy px-4 sm:py-1.5 text-sm font-bold text-brand-lime group-hover:bg-brand-navy-hover transition-colors">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.5 11.2 20.6 4.3c.8-.3 1.6.4 1.3 1.3l-3.1 14.6c-.2.9-1.2 1.2-1.9.7l-4.7-3.5-2.3 2.2c-.3.3-.8.1-.8-.3v-3.6l8.3-7.6-10.3 6.5-4.1-1.3c-.9-.3-.9-1.6 0-1.9Z"/></svg>
+          <svg class="w-4 h-4" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M2.5 11.2 20.6 4.3c.8-.3 1.6.4 1.3 1.3l-3.1 14.6c-.2.9-1.2 1.2-1.9.7l-4.7-3.5-2.3 2.2c-.3.3-.8.1-.8-.3v-3.6l8.3-7.6-10.3 6.5-4.1-1.3c-.9-.3-.9-1.6 0-1.9Z"/></svg>
           Unirme
         </span>
       </div>
@@ -123,25 +141,21 @@
   <main class="w-full pt-3 flex-1">
 
     <section class="mx-auto w-full max-w-[83rem] px-4 mb-8">
-      <!-- Keep a usable fallback height when measurement is unavailable; multiply blends Google's opaque white into the page. -->
-      <iframe
-        id="price-sheet-iframe"
-        src="https://docs.google.com/spreadsheets/u/3/d/e/2PACX-1vS4kFZXNEAWRMb34W3yZiF3HItRKxUTmHtrLlq0wyfGXUSEwm7NrtQgKoQPmC2zhyKAbnz5Li6JGSY3/pubhtml?gid=0&amp;single=true&amp;widget=false&amp;headers=false&amp;chrome=false"
-        width="100%"
-        style="height: 1420px;"
-        loading="lazy"
-        class="border-0 mix-blend-multiply"
-        title="Tracker de precios de suplementación"
-      ></iframe>
+      <!-- scripts/build_site.py replaces everything between these markers with the price table; the link is only seen when the page is not generated. -->
+      <!-- price-table:start -->
+      <p class="rounded-xl bg-white p-6 text-center ring-1 ring-slate-200">
+        <a href="https://docs.google.com/spreadsheets/d/e/2PACX-1vS4kFZXNEAWRMb34W3yZiF3HItRKxUTmHtrLlq0wyfGXUSEwm7NrtQgKoQPmC2zhyKAbnz5Li6JGSY3/pubhtml?gid=0&amp;single=true" target="_blank" rel="noopener noreferrer" class="font-medium text-brand-navy underline">Ver la tabla de precios en Google Sheets</a>
+      </p>
+      <!-- price-table:end -->
 
-      <!-- Mirrors the published sheet's row colours and range format; update together with the sheet. -->
+      <!-- Explains the .price-table row colours and the range format; update together with them. -->
       <div class="mt-3 max-w-4xl text-xs text-slate-700 leading-relaxed">
         <h2 class="font-semibold text-brand-navy">Cómo leer la tabla</h2>
         <ul class="mt-1.5 grid gap-x-6 gap-y-1 sm:grid-cols-2">
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-block w-8 h-4 shrink-0 ring-1 ring-slate-300" style="background-color: #93c47d;"></span>Verde oscuro: en su mínimo registrado</li>
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-block w-8 h-4 shrink-0 ring-1 ring-slate-300" style="background-color: #d9ead3;"></span>Verde claro: barato para su histórico</li>
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-block w-8 h-4 shrink-0 ring-1 ring-slate-300 bg-white"></span>Blanco: precio habitual, poco histórico o sin cambios</li>
-          <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-flex w-8 h-4 shrink-0 items-center justify-center ring-1 ring-slate-300 text-[10px] leading-none line-through" style="background-color: #f3f4f6; color: #888888;">HSN</span>Tachado: no disponible en la tienda (último dato conocido)</li>
+          <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-flex w-8 h-4 shrink-0 items-center justify-center ring-1 ring-slate-300 text-[10px] leading-none line-through" style="background-color: #f3f4f6; color: #595f69;">HSN</span>Tachado: no disponible en la tienda (último dato conocido)</li>
         </ul>
         <p class="mt-1.5">
           <strong class="font-semibold">Rango de precios:</strong> <span class="whitespace-nowrap">mínimo [·●········] máximo</span> registrados para ese producto.
@@ -193,7 +207,7 @@
 
       <h3 class="mt-4 font-semibold text-slate-800">Con qué frecuencia se actualiza</h3>
       <p class="mt-1">
-        La hoja se refresca a diario.
+        La tabla se actualiza a diario.
       </p>
 
       <h3 class="mt-4 font-semibold text-slate-800">Quién está detrás</h3>
@@ -252,12 +266,6 @@
         No es una cookie, no se envía a ningún servidor y solo evita que el aviso reaparezca en cada visita.
       </p>
       <p>
-        <strong class="text-slate-700">Contenido incrustado.</strong>
-        La tabla de precios se muestra mediante un documento de Google Sheets publicado. Al cargarse, Google puede
-        registrar la petición conforme a sus propias políticas; es contenido necesario para el funcionamiento de la
-        página y no se usa para perfilarte.
-      </p>
-      <p>
         <strong class="text-slate-700">Cómo cambiar o retirar tu consentimiento.</strong>
         Pulsa «Cookies», al final de la página, para volver a mostrar el aviso y modificar tu elección cuando quieras.
         También puedes borrar las cookies desde la configuración de tu navegador.
@@ -280,261 +288,6 @@
       </div>
     </div>
   </div>
-
-  <script>
-    // Measure a script-free copy because the visible Google Sheets iframe is cross-origin.
-    (function fitPriceSheetIframe() {
-      var iframe = document.getElementById('price-sheet-iframe');
-      var sheetUrl = iframe.src;
-      var requestedWidth = 0;
-      var requestVersion = 0;
-      var completedVersion = 0;
-      var isMeasuring = false;
-      var resizeTimer = 0;
-      var resizeObserver = null;
-
-      function prepareMeasurementHtml(html) {
-        var parsed = new DOMParser().parseFromString(html, 'text/html');
-        var viewport = parsed.querySelector('#sheets-viewport');
-        var table = parsed.querySelector('#sheets-viewport .ritz table.waffle');
-        if (!viewport || !table || table.rows.length < 2) {
-          throw new Error('The published sheet does not contain the expected table structure.');
-        }
-
-        parsed.querySelectorAll(
-          'script, noscript, iframe, frame, frameset, object, embed, applet, form, input, button, select, textarea, audio, video, source, track, portal, base, link'
-        ).forEach(function (element) {
-          element.remove();
-        });
-        parsed.querySelectorAll('meta[http-equiv]').forEach(function (element) {
-          element.remove();
-        });
-        parsed.querySelectorAll('style').forEach(function (element) {
-          element.textContent = element.textContent
-            .replace(/@import\s+[^;]+;?/gi, '')
-            .replace(/url\([^)]*\)/gi, 'none');
-        });
-        parsed.querySelectorAll('*').forEach(function (element) {
-          Array.from(element.attributes).forEach(function (attribute) {
-            var name = attribute.name.toLowerCase();
-            if (name === 'style') {
-              element.setAttribute(
-                attribute.name,
-                attribute.value.replace(/@import\s+[^;]+;?/gi, '').replace(/url\([^)]*\)/gi, 'none')
-              );
-              return;
-            }
-            if (
-              name.indexOf('on') === 0 ||
-              name === 'src' ||
-              name === 'srcset' ||
-              name === 'href' ||
-              name === 'xlink:href' ||
-              name === 'action' ||
-              name === 'formaction'
-            ) {
-              element.removeAttribute(attribute.name);
-            }
-          });
-        });
-
-        var policy = parsed.createElement('meta');
-        policy.setAttribute('http-equiv', 'Content-Security-Policy');
-        policy.setAttribute(
-          'content',
-          "default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"
-        );
-        parsed.head.prepend(policy);
-        return '<!doctype html>' + parsed.documentElement.outerHTML;
-      }
-
-      function measureAtWidth(safeHtml, width) {
-        return new Promise(function (resolve, reject) {
-          var measuringFrame = document.createElement('iframe');
-          var settled = false;
-          var timeout = window.setTimeout(function () {
-            finish(new Error('Timed out while rendering the measurement copy.'));
-          }, 15000);
-
-          function finish(error, height) {
-            if (settled) return;
-            settled = true;
-            window.clearTimeout(timeout);
-            measuringFrame.remove();
-            if (error) reject(error);
-            else resolve(height);
-          }
-
-          measuringFrame.setAttribute('sandbox', 'allow-same-origin');
-          measuringFrame.setAttribute('aria-hidden', 'true');
-          measuringFrame.setAttribute('tabindex', '-1');
-          measuringFrame.title = '';
-          measuringFrame.style.cssText =
-            'position:absolute;left:-10000px;top:0;width:' +
-            width +
-            'px;height:8192px;border:0;visibility:hidden;pointer-events:none;';
-          measuringFrame.addEventListener(
-            'load',
-            async function () {
-              try {
-                var measuredDocument = measuringFrame.contentDocument;
-                var viewport = measuredDocument && measuredDocument.querySelector('#sheets-viewport');
-                var table = measuredDocument && measuredDocument.querySelector('#sheets-viewport .ritz table.waffle');
-                if (!viewport || !table || table.rows.length < 2) {
-                  throw new Error('The measurement copy is missing the expected sheet table.');
-                }
-
-                var ancestor = table.parentElement;
-                while (ancestor && ancestor !== viewport) {
-                  var style = measuredDocument.defaultView.getComputedStyle(ancestor);
-                  if (style.display === 'none') {
-                    ancestor.style.setProperty('display', 'block', 'important');
-                  }
-                  ancestor.style.setProperty('visibility', 'visible', 'important');
-                  ancestor = ancestor.parentElement;
-                }
-                viewport.style.setProperty('display', 'block', 'important');
-                viewport.style.setProperty('flex', 'none', 'important');
-                viewport.style.setProperty('width', '100%', 'important');
-                viewport.style.setProperty('height', '8192px', 'important');
-                viewport.style.setProperty('min-height', '0', 'important');
-                viewport.style.setProperty('overflow', 'auto', 'important');
-                measuredDocument.documentElement.style.setProperty('height', 'auto', 'important');
-                measuredDocument.body.style.setProperty('height', 'auto', 'important');
-                measuredDocument.body.style.setProperty('display', 'block', 'important');
-
-                await measuredDocument.fonts.ready;
-
-                var tableRect = table.getBoundingClientRect();
-                var viewportRect = viewport.getBoundingClientRect();
-                var tableHeight = tableRect.bottom - viewportRect.top;
-                var hasHorizontalOverflow = viewport.scrollWidth > viewport.clientWidth;
-                var horizontalScrollbar = hasHorizontalOverflow
-                  ? Math.max(0, viewport.offsetHeight - viewport.clientHeight)
-                  : 0;
-                var height = Math.ceil(tableHeight + horizontalScrollbar + 2);
-                if (
-                  !Number.isFinite(height) ||
-                  tableHeight < 100 ||
-                  tableHeight > 100000 ||
-                  height <= 0
-                ) {
-                  throw new Error('The published sheet returned an implausible height measurement.');
-                }
-                finish(null, height);
-              } catch (error) {
-                finish(error);
-              }
-            },
-            { once: true }
-          );
-          measuringFrame.addEventListener(
-            'error',
-            function () {
-              finish(new Error('The isolated measurement copy could not be loaded.'));
-            },
-            { once: true }
-          );
-          measuringFrame.srcdoc = safeHtml;
-          document.body.appendChild(measuringFrame);
-        });
-      }
-
-      async function drainMeasurements(safeHtml) {
-        if (isMeasuring) return;
-        isMeasuring = true;
-        while (completedVersion !== requestVersion) {
-          var version = requestVersion;
-          var width = requestedWidth;
-          try {
-            var height = await measureAtWidth(safeHtml, width);
-            if (
-              version === requestVersion &&
-              Math.round(iframe.getBoundingClientRect().width) === width
-            ) {
-              iframe.style.height = height + 'px';
-            }
-          } catch (error) {
-            if (version === requestVersion) {
-              console.error(
-                '[price-sheet-iframe] Automatic height measurement failed; keeping the current iframe height.',
-                error
-              );
-            }
-          }
-          completedVersion = version;
-        }
-        isMeasuring = false;
-      }
-
-      function requestMeasurement(safeHtml, force) {
-        var width = Math.round(iframe.getBoundingClientRect().width);
-        if (!width || (!force && width === requestedWidth)) return;
-        requestedWidth = width;
-        requestVersion += 1;
-        window.clearTimeout(resizeTimer);
-        resizeTimer = window.setTimeout(function () {
-          drainMeasurements(safeHtml);
-        }, 100);
-      }
-
-      function watchDisplayScale(safeHtml) {
-        if (!window.matchMedia) return;
-        var pixelRatio = window.devicePixelRatio || 1;
-        var query = window.matchMedia('(resolution: ' + pixelRatio + 'dppx)');
-        var onChange = function () {
-          if (query.removeEventListener) {
-            query.removeEventListener('change', onChange);
-          } else if (query.removeListener) {
-            query.removeListener(onChange);
-          }
-          requestMeasurement(safeHtml, true);
-          watchDisplayScale(safeHtml);
-        };
-        if (query.addEventListener) {
-          query.addEventListener('change', onChange, { once: true });
-        } else if (query.addListener) {
-          query.addListener(onChange);
-        }
-      }
-
-      fetch(sheetUrl, {
-        mode: 'cors',
-        credentials: 'omit',
-        cache: 'no-store'
-      })
-        .then(function (response) {
-          if (!response.ok) {
-            throw new Error('Google Sheets returned HTTP ' + response.status + '.');
-          }
-          var contentType = response.headers.get('content-type') || '';
-          if (!/text\/html/i.test(contentType)) {
-            throw new Error('Google Sheets returned an unexpected content type.');
-          }
-          return response.text();
-        })
-        .then(function (html) {
-          var safeHtml = prepareMeasurementHtml(html);
-          if ('ResizeObserver' in window) {
-            resizeObserver = new ResizeObserver(function () {
-              requestMeasurement(safeHtml);
-            });
-            resizeObserver.observe(iframe);
-          }
-          window.addEventListener('resize', function () {
-            requestMeasurement(safeHtml, true);
-          });
-          watchDisplayScale(safeHtml);
-          requestMeasurement(safeHtml);
-        })
-        .catch(function (error) {
-          console.error(
-            '[price-sheet-iframe] Could not load or validate the published sheet; keeping the fallback iframe height.',
-            error
-          );
-        });
-    })();
-  </script>
 
   <script>
     // Address split into fragments deliberately (anti-scraping) — do not merge into a literal string.

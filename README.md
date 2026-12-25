@@ -1,15 +1,44 @@
 # tracker-suplementos
 
+Landing page for the NutriChollos price tracker. `index.html` is the whole page; the only build step inserts the price table.
+
 ## Deployment
 
-The landing page (`index.html`) is a static file with no build step. To publish it via GitHub Pages: **Settings → Pages → Source: Deploy from a branch → select the default branch and `/ (root)` folder.**
+The [Publish site](.github/workflows/publish.yml) workflow reads the published Google Sheet, builds the site and deploys it to GitHub Pages. It runs three times a day, on every push to `main`, and on demand from **Actions → Publish site → Run workflow**. It never commits to the repository.
+
+GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
+
+Only `index.html` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
 
 Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only after the visitor accepts the cookie banner.
 
-## Embedded price table
+## Price table
 
-The table is the published Google Sheet (`pubhtml`), embedded in a lazy-loaded `<iframe>`. On load, the page fetches the published HTML without using the browser cache, validates its response and table structure, then measures a sanitized, script-free copy in an off-screen sandbox. The iframe height is recalculated when its available width or display scale changes, so moving a window between monitors triggers a fresh measurement. Product additions and removals are picked up on the next page load without editing a per-product height.
+The sheet is the only source of data. `scripts/build_site.py` replaces everything between the `price-table:start` and `price-table:end` comments in `index.html`. Adding, removing or repricing products needs no change here.
 
-Automatic sizing depends on Google allowing the published document to be fetched with CORS and keeping a compatible HTML structure. If fetching or measuring fails, the page reports an identifiable error in the browser console and keeps the iframe visible at its initial or last valid height; the initial 1420 px height is a reserve for the currently published table, and the sheet remains scrollable if later content exceeds it. JavaScript-disabled browsers also retain this initial height. A page already open does not poll for sheet updates, so reload it to pick up later changes to the publication.
+The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
-The iframe section is capped at 1296 px (the published table is about 1280 px wide) and uses the available width on smaller viewports. Column widths are defined in the sheet, and «Producto» (160 px) may wrap depending on the browser's fonts. The measurement has been exercised in the available Chromium-based browser; Firefox and Safari have not been independently verified.
+### Local preview
+
+Requires Python 3.10 or later, with no packages to install:
+
+```
+python scripts/build_site.py
+python -m http.server --directory _site
+```
+
+Run the tests, which need no network, with `python -m unittest discover -s tests`.
+
+### When a run fails
+
+Nothing is published and the last valid version stays online with its update date. The run's log names the check that failed:
+
+- **Could not read the published sheet:** usually temporary. Run the workflow again and check that the sheet is still published to the web.
+- **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests.
+- **Update date, number of products or missing values:** fix the sheet. If the sheet really has fewer than 10 products, change `MIN_PRODUCTS`.
+
+An unknown «Valoración» does not stop the run: the row is shown in white and the run shows a warning.
+
+### If the table stops updating
+
+GitHub disables scheduled workflows in public repositories after 60 days without repository activity. Open **Actions → Publish site**, choose **Enable workflow**, and run it once.

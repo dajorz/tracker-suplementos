@@ -1,0 +1,276 @@
+"""Build the published site: insert the price table into index.html as real HTML.
+
+Usage:
+    python scripts/build_site.py [--output _site] [--source saved-pubhtml.html]
+
+The published Google Sheet is the only source of data. If anything about it looks
+wrong, the build fails before writing, so the last valid version stays online.
+Standard library only.
+"""
+
+import argparse
+import re
+import shutil
+import sys
+import time
+import urllib.request
+from dataclasses import dataclass
+from datetime import datetime
+from html import escape
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+ROOT = Path(__file__).resolve().parent.parent
+
+SHEET_URL = (
+    "https://docs.google.com/spreadsheets/d/e/"
+    "2PACX-1vS4kFZXNEAWRMb34W3yZiF3HItRKxUTmHtrLlq0wyfGXUSEwm7NrtQgKoQPmC2zhyKAbnz5Li6JGSY3"
+    "/pubhtml?gid=0&single=true&widget=false&headers=false&chrome=false"
+)
+
+# Everything the site serves besides index.html. Files not listed here are not published.
+STATIC_FILES = (
+    "llms.txt",
+    "robots.txt",
+    "sitemap.xml",
+    "favicon-v1.png",
+    "apple-touch-icon-v1.png",
+    "og-image-v1.png",
+)
+
+START_MARKER = "<!-- price-table:start -->"
+END_MARKER = "<!-- price-table:end -->"
+
+HEADINGS = (
+    "Tienda",
+    "Producto",
+    "Rango de precios",
+    "Precio actual",
+    "€/100 g prot.",
+    "Variación semanal",
+    "Valoración",
+    "Fecha del mínimo",
+    "Disponibilidad (fecha del dato)",
+)
+SHOP, PRODUCT, _, PRICE, _, _, RATING, _, AVAILABILITY = range(len(HEADINGS))
+
+# CSS class per rating; the colours live in index.html, next to the legend that explains them.
+RATING_CLASSES = {
+    "En su mínimo registrado": "is-minimum",
+    "Barato para su histórico": "is-cheap",
+    "En su precio habitual": "",
+    "Caro para su histórico": "",
+    "En su máximo registrado": "",
+    "Sin cambios de precio": "",
+    "Sin histórico suficiente": "",
+}
+
+MIN_PRODUCTS = 10  # Detects a truncated sheet without blocking normal additions and removals.
+FETCH_ATTEMPTS = 3
+FETCH_TIMEOUT_SECONDS = 30
+RETRY_DELAY_SECONDS = 10
+
+
+class BuildError(Exception):
+    """The site cannot be built safely, so nothing must be published."""
+
+
+@dataclass(frozen=True)
+class Cell:
+    text: str
+    link: str | None = None
+
+
+@dataclass(frozen=True)
+class PriceSheet:
+    updated: str
+    products: list[list[Cell]]
+
+
+class _SheetParser(HTMLParser):
+    """Collects the text and first link of every <td> in the published table."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.rows: list[list[Cell]] = []
+        self._in_table = False
+        self._text: list[str] | None = None
+        self._link: str | None = None
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "table" and "waffle" in (attributes.get("class") or "").split():
+            self._in_table = True
+        elif not self._in_table:
+            return
+        elif tag == "tr":
+            self.rows.append([])
+        elif tag == "td":
+            self._text, self._link = [], None
+        elif tag == "br" and self._text is not None:
+            self._text.append(" ")
+        elif tag == "a" and self._text is not None and self._link is None:
+            self._link = attributes.get("href")
+
+    def handle_endtag(self, tag):
+        if tag == "table":
+            self._in_table = False
+        elif tag == "td" and self._text is not None:
+            text = " ".join("".join(self._text).split())
+            if self.rows:
+                self.rows[-1].append(Cell(text, shop_url(self._link)))
+            self._text = None
+
+    def handle_data(self, data):
+        if self._text is not None:
+            self._text.append(data)
+
+
+def shop_url(href: str | None) -> str | None:
+    """Unwrap Google's redirect and return the target only if it is an HTTPS URL."""
+    try:
+        parts = urlsplit(href or "")
+        if parts.hostname in ("google.com", "www.google.com") and parts.path == "/url":
+            href = parse_qs(parts.query).get("q", [""])[0]
+            parts = urlsplit(href)
+        return href if parts.scheme == "https" and parts.hostname else None
+    except ValueError:
+        return None
+
+
+def fetch_sheet(url: str = SHEET_URL) -> str:
+    error: Exception | None = None
+    for attempt in range(FETCH_ATTEMPTS):
+        if attempt:
+            time.sleep(RETRY_DELAY_SECONDS)
+        try:
+            with urllib.request.urlopen(url, timeout=FETCH_TIMEOUT_SECONDS) as response:
+                if response.status != 200:
+                    raise BuildError(f"HTTP {response.status}")
+                if response.headers.get_content_type() != "text/html":
+                    raise BuildError(f"unexpected type {response.headers.get_content_type()}")
+                return response.read().decode("utf-8")
+        except (OSError, ValueError, BuildError) as caught:
+            error = caught
+    raise BuildError(f"Could not read the published sheet after {FETCH_ATTEMPTS} attempts: {error}")
+
+
+def parse_sheet(html: str) -> PriceSheet:
+    parser = _SheetParser()
+    parser.feed(html)
+    parser.close()
+    rows = [row for row in parser.rows if any(cell.text for cell in row)]
+    if len(rows) < 2:
+        raise BuildError("The published sheet does not contain the price table.")
+
+    title, headings, *products = rows
+
+    updated = title[0].text
+    match = re.search(r"Última actualización: (\d{2}/\d{2}/\d{4} \d{1,2}:\d{2})", updated)
+    try:
+        datetime.strptime(match[1] if match else "", "%d/%m/%Y %H:%M")
+    except ValueError:
+        raise BuildError(f"The update date is missing or unreadable: {updated!r}") from None
+
+    found = tuple(cell.text for cell in headings)
+    if found != HEADINGS:
+        raise BuildError(f"Unexpected column headings: {found}")
+
+    if len(products) < MIN_PRODUCTS:
+        raise BuildError(f"Only {len(products)} products found; expected at least {MIN_PRODUCTS}.")
+
+    for number, row in enumerate(products, start=1):
+        if len(row) != len(HEADINGS):
+            raise BuildError(f"Product {number} has {len(row)} columns instead of {len(HEADINGS)}.")
+        for column in (SHOP, PRODUCT, PRICE):
+            if not row[column].text:
+                raise BuildError(f"Product {number} has no value for {HEADINGS[column]!r}.")
+
+    return PriceSheet(updated, products)
+
+
+def row_class(row: list[Cell]) -> str:
+    if row[AVAILABILITY].text.startswith("No disponible"):
+        return "is-unavailable"
+    rating = row[RATING].text
+    if rating not in RATING_CLASSES:
+        # "::warning::" makes GitHub Actions show the message on the run's summary page.
+        print(f"::warning::Unknown rating {rating!r} for {row[PRODUCT].text!r}; shown as a white row.")
+    return RATING_CLASSES.get(rating, "")
+
+
+def render_product(row: list[Cell]) -> str:
+    cells = []
+    for column, cell in enumerate(row):
+        text = escape(cell.text)
+        if column != PRODUCT:
+            cells.append(f"<td>{text}</td>")
+            continue
+        if cell.link:
+            text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
+        cells.append(f'<th scope="row">{text}</th>')
+    css_class = row_class(row)
+    opening = f'<tr class="{css_class}">' if css_class else "<tr>"
+    return f"            {opening}{''.join(cells)}</tr>"
+
+
+def render_table(sheet: PriceSheet) -> str:
+    headings = "".join(f'<th scope="col">{escape(heading)}</th>' for heading in HEADINGS)
+    return "\n".join(
+        [
+            '<div class="price-table-scroll" role="region" aria-label="Tabla de precios" tabindex="0">',
+            '        <table class="price-table">',
+            f"          <caption><span>{escape(sheet.updated)}</span></caption>",
+            f"          <thead><tr>{headings}</tr></thead>",
+            "          <tbody>",
+            *(render_product(row) for row in sheet.products),
+            "          </tbody>",
+            "        </table>",
+            "      </div>",
+        ]
+    )
+
+
+def insert_table(page: str, table: str) -> str:
+    if page.count(START_MARKER) != 1 or page.count(END_MARKER) != 1:
+        raise BuildError("index.html must contain exactly one pair of price-table markers.")
+    before, rest = page.split(START_MARKER)
+    if END_MARKER not in rest:
+        raise BuildError("The price-table markers in index.html are in the wrong order.")
+    after = rest.split(END_MARKER)[1]
+    return f"{before}{START_MARKER}\n      {table}\n      {END_MARKER}{after}"
+
+
+def build(sheet_html: str, output: Path, root: Path = ROOT) -> int:
+    """Write the site to `output` and return the number of products."""
+    sheet = parse_sheet(sheet_html)
+    page = insert_table((root / "index.html").read_text(encoding="utf-8"), render_table(sheet))
+    missing = [name for name in STATIC_FILES if not (root / name).is_file()]
+    if missing:
+        raise BuildError(f"Missing public files: {', '.join(missing)}")
+
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    for name in STATIC_FILES:
+        shutil.copyfile(root / name, output / name)
+    return len(sheet.products)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Build the site with the current price table.")
+    parser.add_argument("--output", type=Path, default=ROOT / "_site")
+    parser.add_argument("--source", type=Path, help="read a saved copy of the sheet instead of downloading it")
+    arguments = parser.parse_args()
+    try:
+        html = arguments.source.read_text(encoding="utf-8") if arguments.source else fetch_sheet()
+        count = build(html, arguments.output)
+    except (BuildError, OSError) as error:
+        print(f"::error::{error}")
+        return 1
+    print(f"Built {arguments.output} with {count} products.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
