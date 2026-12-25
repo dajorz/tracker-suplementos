@@ -8,7 +8,7 @@ TBD - created by archiving change add-pricing-tracker-landing-page. Update Purpo
 ### Requirement: Static single-file landing page
 The system SHALL provide a landing page whose entire markup and behaviour live in a single `index.html` file at the repository root, using semantic HTML5. Its styling SHALL come from `index.html` itself and from `tailwind.css`, a stylesheet committed at the repository root and served from this site's own origin, containing the Tailwind CSS classes the page uses. The page SHALL NOT request any resource from a third party before the visitor accepts analytics cookies.
 
-The only pre-deployment processing SHALL be the insertion of the generated price table into its marked region of `index.html`. `tailwind.css` SHALL be generated during development, and an automated check on pull requests SHALL fail when it does not match the classes in `index.html`. The repository MAY contain additional static sibling assets at the root that are served verbatim (such as a social sharing image, `robots.txt` and `sitemap.xml`).
+The only pre-deployment processing SHALL be the insertion of the generated price table into its marked region of `index.html` and of the update date into `sitemap.xml`. `tailwind.css` SHALL be generated during development, and an automated check on pull requests SHALL fail when it does not match the classes in `index.html`. The repository MAY contain additional static sibling assets at the root that are served verbatim (such as a social sharing image and `robots.txt`).
 
 #### Scenario: Source page is usable without generation
 - **WHEN** `index.html` is opened from the repository without running the generator
@@ -465,7 +465,7 @@ The page SHALL NOT declare `Product` or `Offer` markup for the tracked items, be
 - **THEN** its `name` is "NutriChollos", its `url` is the canonical URL, its `publisher` references the `Organization`, and it declares no `potentialAction`
 
 ### Requirement: Crawler directives and sitemap
-The site SHALL serve a `robots.txt` and a `sitemap.xml` from its served root. The `robots.txt` SHALL permit all user agents and SHALL declare the absolute URL of the sitemap. The `sitemap.xml` SHALL list the canonical URL of the landing page and SHALL NOT declare a `lastmod`, since the file is static and the generator does not refresh it.
+The site SHALL serve a `robots.txt` and a `sitemap.xml` from its served root. The `robots.txt` SHALL permit all user agents and SHALL declare the absolute URL of the sitemap. The `sitemap.xml` SHALL list the canonical URL of the landing page and SHALL declare a `lastmod` with the date of the price sheet's last update, inserted by the generator on every build.
 
 #### Scenario: Robots file permits crawling and points to the sitemap
 - **WHEN** `robots.txt` is fetched from the served root
@@ -473,7 +473,7 @@ The site SHALL serve a `robots.txt` and a `sitemap.xml` from its served root. Th
 
 #### Scenario: Sitemap lists the canonical URL
 - **WHEN** `sitemap.xml` is fetched
-- **THEN** it is valid sitemap XML listing the same URL declared in the page's canonical link, with no `lastmod` element
+- **THEN** it is valid sitemap XML listing the same URL declared in the page's canonical link, with a `lastmod` equal to the update date shown in the price table
 
 #### Scenario: Files are reachable at the served root
 - **WHEN** both files are requested over HTTPS at the site's served root path
@@ -633,7 +633,7 @@ Before publishing, the generator SHALL verify that the sheet was retrieved, that
 
 The generator SHALL treat sheet content as untrusted text: it SHALL escape every value and SHALL NOT copy markup, styles or scripts from the published document. A missing or non-HTTPS link SHALL result in an unlinked product name. An unknown rating SHALL result in a white row and a warning in the run log.
 
-The published site SHALL contain only the generated `index.html` and an explicit list of public static assets.
+The published site SHALL contain only the generated `index.html` and `sitemap.xml` and an explicit list of public static assets.
 
 #### Scenario: Sheet changes reach the page
 - **WHEN** a product is added, removed or repriced in the sheet and the workflow then succeeds

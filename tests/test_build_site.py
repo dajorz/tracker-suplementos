@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
@@ -222,7 +223,7 @@ class BuildTests(unittest.TestCase):
             output = Path(folder) / "site"
             build_site.build(FIXTURE, output)
             self.assertEqual(
-                {path.name for path in output.iterdir()}, {"index.html", *build_site.STATIC_FILES}
+                {path.name for path in output.iterdir()}, {"index.html", "sitemap.xml", *build_site.STATIC_FILES}
             )
             page = (output / "index.html").read_text(encoding="utf-8")
         self.assertIn("100% Whey Protein Isolate (2Kg)", page)
@@ -231,6 +232,13 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("docs.google.com", page)
         self.assertIn('<link rel="stylesheet" href="tailwind.css">', page)
         self.assertNotIn("<script src=", page)
+
+    def test_sitemap_is_dated_with_the_sheet_update(self):
+        with tempfile.TemporaryDirectory() as folder:
+            build_site.build(FIXTURE, Path(folder))
+            urls = ElementTree.parse(Path(folder) / "sitemap.xml").getroot()
+        namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
+        self.assertEqual([url.findtext(f"{namespace}lastmod") for url in urls], ["2026-12-25"])
 
     def test_writes_nothing_when_the_sheet_is_invalid(self):
         with tempfile.TemporaryDirectory() as folder:
