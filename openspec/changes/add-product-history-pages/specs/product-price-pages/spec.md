@@ -34,7 +34,11 @@ The site, the price sheet and the public repository SHALL NOT contain the series
 - **THEN** it holds a single commit, without the previous days' charts
 
 ### Requirement: Product page metadata and links
-Each page SHALL declare its own title, description, canonical URL, social tags and breadcrumb structured data, none with figures that change over time. It SHALL link to the home page, and to its category page when it has one. Every product page SHALL be listed in `sitemap.xml`.
+Each page SHALL declare its own title, description, canonical URL, social tags and breadcrumb structured data, none with figures that change over time. The social image SHALL be the page's own chart, with its real dimensions and alternative text, at an absolute URL that carries the date of the sheet's last update so that apps do not reuse an older cached chart. The page SHALL link to the home page, and to its category page when it has one. Every product page SHALL be listed in `sitemap.xml`.
+
+#### Scenario: Page is shared
+- **WHEN** a link scraper reads the page
+- **THEN** `og:image` is the product's chart and its URL changes when the sheet's update date does
 
 #### Scenario: Pages are discoverable
 - **WHEN** the sitemap is inspected

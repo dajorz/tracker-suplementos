@@ -40,7 +40,7 @@ The opening sentence and the «la más barata de cada tipo» list are generated.
 
 ## Product pages
 
-`/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days. In every table, «Rango de precios» links to it.
+`/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days, which is also the image shown when the page is shared. In every table, «Rango de precios» links to it.
 
 The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`) and one `<slug>.png` per product. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
 

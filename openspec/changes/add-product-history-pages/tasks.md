@@ -13,6 +13,7 @@
 - [x] 2.2 Crear la plantilla de producto
 - [x] 2.3 Enlazar desde las tablas y generar las URL en `sitemap.xml`
 - [x] 2.4 Regenerar `tailwind.css` y actualizar `README.md`
+- [x] 2.5 Usar el gráfico como imagen social de cada página
 
 ## 3. Avisos (repo `openclaw`)
 
