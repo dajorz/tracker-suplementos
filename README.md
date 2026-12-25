@@ -1,6 +1,6 @@
 # tracker-suplementos
 
-Landing page for the NutriChollos price tracker. `index.html` is the whole page; the only build step inserts the price table.
+Landing page for the NutriChollos price tracker. `index.html` is the page and `tailwind.css` its generated utility classes; the only build step at deployment inserts the price table.
 
 ## Deployment
 
@@ -11,6 +11,16 @@ GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
 Only `index.html` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
 
 Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only after the visitor accepts the cookie banner.
+
+## Styles
+
+`tailwind.css` contains only the Tailwind classes that `index.html` uses, and is committed. After adding a class to `index.html` or changing [tailwind.config.js](tailwind.config.js), regenerate it (requires Node.js):
+
+```
+npx --yes tailwindcss@3.4.19 --minify --no-autoprefixer --output tailwind.css
+```
+
+Never edit `tailwind.css` by hand. The pull request check fails if it is out of date. Deployment does not need Node.js.
 
 ## Price table
 

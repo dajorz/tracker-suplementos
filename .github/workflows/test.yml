@@ -17,3 +17,10 @@ jobs:
           python-version: "3.13"
       - name: Run tests
         run: python -m unittest discover -s tests
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Check that tailwind.css is up to date
+        run: |
+          npx --yes tailwindcss@3.4.19 --minify --no-autoprefixer --output tailwind.css
+          git diff --exit-code --stat tailwind.css || { echo "::error::tailwind.css is out of date. Regenerate it as described in README.md."; exit 1; }

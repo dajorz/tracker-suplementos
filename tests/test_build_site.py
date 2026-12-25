@@ -184,6 +184,8 @@ class BuildTests(unittest.TestCase):
         self.assertIn("100% Whey Protein Isolate (2Kg)", page)
         self.assertNotIn("<iframe", page)
         self.assertNotIn("docs.google.com", page)
+        self.assertIn('<link rel="stylesheet" href="tailwind.css">', page)
+        self.assertNotIn("<script src=", page)
 
     def test_writes_nothing_when_the_sheet_is_invalid(self):
         with tempfile.TemporaryDirectory() as folder:
