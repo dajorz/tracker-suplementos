@@ -9,4 +9,4 @@
 ## 2. Verificación
 
 - [x] 2.1 Con la hoja real, a 320, 375, 768 y 1920 px: sin desbordamiento de la página ni texto cortado, y precio visible sin desplazarse
-- [ ] 2.2 Tras publicar, revisar la página en un móvil real
+- [x] 2.2 Tras publicar, revisar la página en un móvil real
