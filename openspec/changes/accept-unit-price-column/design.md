@@ -8,13 +8,13 @@
 
 ## Decisions
 
-### 1. Dos formatos completos aceptados, y solo dos
+### 1. Dos formatos solo durante el cambio
 
-El actual, de nueve columnas, y el nuevo, de diez, con «Precio por cantidad» y «Tipo». Una mezcla de los dos o cualquier otro encabezado detiene la publicación. El actual se retira cuando la hoja de producción lleve el nuevo.
+Para no coordinar los dos despliegues, el generador aceptó a la vez el formato de nueve columnas y el nuevo, de diez. Con el nuevo en producción (2026-12-25) se retiró el antiguo, junto con la deducción del tipo.
 
-### 2. La etiqueta móvil sale de la hoja
+### 2. Etiqueta móvil fija
 
-Las celdas antiguas (`3,92 € (2 kg · 93 %)`) necesitan la etiqueta «€/100 g prot.»; las nuevas (`13,90 €/kg (1 kg)`) ya llevan la unidad. El generador escribe el encabezado de la hoja en `data-label` y el CSS lo muestra, así que etiqueta y celda siempre concuerdan.
+Mientras convivieron los dos formatos, la etiqueta salía del encabezado de la hoja. Con uno solo vuelve a estar en el CSS, como las demás.
 
 ### 3. Contenedor de la tabla más ancho
 

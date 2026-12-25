@@ -6,8 +6,9 @@ La columna «€/100 g prot.» sale «—» en todas las creatinas, así que no 
 
 ## What Changes
 
-- El generador acepta el formato actual de la hoja y el nuevo, con «Precio por cantidad» y una décima columna «Tipo» que no se muestra (la usa `add-price-table-filters`).
-- En móvil, la etiqueta de ese dato sale del encabezado de la hoja en lugar de estar fija en el CSS.
+- El generador lee el formato nuevo de la hoja, con «Precio por cantidad» y una décima columna «Tipo» que no se muestra (la usa `add-price-table-filters`).
+- En móvil, la etiqueta de ese dato pasa a «Precio por cantidad».
+- Durante el cambio, el generador aceptó también el formato anterior.
 - El contenedor de la tabla se ensancha 80 px para que quepan las celdas nuevas.
 - La metodología y `llms.txt` explican el €/kg de la creatina en polvo.
 
@@ -24,5 +25,5 @@ Ninguna.
 ## Impact
 
 - `scripts/build_site.py`, sus pruebas, `index.html`, `llms.txt` y `README.md`.
-- Debe estar publicado antes de desplegar el cambio del tracker (`openclaw-infra`).
+- Se publicó antes de desplegar el cambio del tracker (`openclaw-infra`).
 - Parte del requisito de la tabla que modifica `sort-deals-first-and-mobile-cards`: hay que archivar aquel primero.
