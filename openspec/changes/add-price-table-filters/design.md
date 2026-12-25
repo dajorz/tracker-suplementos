@@ -10,9 +10,7 @@
 
 ### 1. El tipo lo publica la hoja
 
-El tracker añade «Tipo» como décima columna: «Proteína», «Creatina» u «Otros». Alimenta el filtro y no se muestra. Un tipo desconocido va a «Otros» con un aviso, como las valoraciones.
-
-Mientras la hoja use el formato anterior, sin esa columna, el generador lo deduce: proteína si tiene €/100 g de proteína; si no, creatina si lo dice el nombre; y «Otros» en el resto. Con el formato nuevo no se deduce nada: la creatina en polvo ya tiene valor en la quinta columna (€/kg) y saldría como proteína.
+El tracker añade «Tipo» como décima columna: «Proteína», «Creatina» u «Otros». Alimenta el filtro y no se muestra. Un tipo desconocido va a «Otros» con un aviso, como las valoraciones. No se deduce de las otras columnas: la creatina en polvo tiene valor en la quinta (€/kg) y saldría como proteína.
 
 ### 2. Pestañas para el tipo, una línea para el resto
 

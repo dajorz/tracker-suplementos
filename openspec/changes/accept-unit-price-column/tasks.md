@@ -9,8 +9,8 @@
 ## 2. Verificación
 
 - [x] 2.1 Generar el sitio con la hoja real y con una copia que use el encabezado y las celdas nuevas
-- [ ] 2.2 Tras publicar, comprobar la web antes de desplegar el tracker
+- [x] 2.2 Tras publicar, comprobar la web antes de desplegar el tracker
 
 ## 3. Limpieza
 
-- [ ] 3.1 Con el encabezado nuevo en producción, retirar del generador, las pruebas y `README.md` el formato antiguo y la deducción del tipo
+- [x] 3.1 Con el encabezado nuevo en producción, retirar del generador, las pruebas y `README.md` el formato antiguo y la deducción del tipo

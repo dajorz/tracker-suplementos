@@ -5,7 +5,7 @@
 ### Requirement: Price table filters
 The page SHALL show, above the price table, three filters that can be combined: type (all, protein, creatine, other), shop (all, or one of the shops in the sheet) and "Solo chollos". By default no filter SHALL be active and every product SHALL be visible.
 
-A product's type SHALL be the one in the sheet's "Tipo" column: "Proteína", "Creatina" or "Otros". Any other value SHALL count as other and SHALL raise a warning in the build. The page SHALL NOT show that column. While the sheet uses its previous format, without "Tipo", a product SHALL be protein when it has a price per 100 g of protein; otherwise creatine when its name contains "creatin", ignoring case; otherwise other. "Solo chollos" SHALL keep only available products rated "En su mínimo registrado" or "Barato para su histórico".
+A product's type SHALL be the one in the sheet's "Tipo" column: "Proteína", "Creatina" or "Otros". Any other value SHALL count as other and SHALL raise a warning in the build. The page SHALL NOT show that column. "Solo chollos" SHALL keep only available products rated "En su mínimo registrado" or "Barato para su histórico".
 
 Filters SHALL apply immediately, without reloading, reordering products or making network requests. Each type SHALL show how many products it would leave with the other filters as they are. While any filter is active, a status message SHALL state the number of visible products and SHALL be announced to assistive technology. While any filter is active, a control SHALL remove all of them at once and leave the keyboard focus on a visible control.
 

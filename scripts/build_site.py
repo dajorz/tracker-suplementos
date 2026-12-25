@@ -56,11 +56,7 @@ HEADINGS = (
     "Disponibilidad (fecha del dato)",
     "Tipo",
 )
-SHOP, PRODUCT, _, PRICE, UNIT_COST, _, RATING, _, AVAILABILITY, TYPE = range(len(HEADINGS))
-
-# The sheet's previous format, accepted until the tracker publishes the new one: another name for
-# UNIT_COST and no TYPE column.
-OLD_HEADINGS = (*HEADINGS[:UNIT_COST], "€/100 g prot.", *HEADINGS[UNIT_COST + 1 : TYPE])
+SHOP, PRODUCT, _, PRICE, _, _, RATING, _, AVAILABILITY, TYPE = range(len(HEADINGS))
 
 # CSS class per rating, listed in the order the page shows them: best deals first.
 # The colours live in index.html, next to the legend that explains them and this order.
@@ -101,7 +97,6 @@ class Cell:
 @dataclass(frozen=True)
 class PriceSheet:
     updated: str
-    headings: tuple[str, ...]
     products: list[list[Cell]]
 
 
@@ -191,20 +186,20 @@ def parse_sheet(html: str) -> PriceSheet:
         raise BuildError(f"The update date is missing or unreadable: {updated!r}") from None
 
     found = tuple(cell.text for cell in headings)
-    if found not in (HEADINGS, OLD_HEADINGS):
+    if found != HEADINGS:
         raise BuildError(f"Unexpected column headings: {found}")
 
     if len(products) < MIN_PRODUCTS:
         raise BuildError(f"Only {len(products)} products found; expected at least {MIN_PRODUCTS}.")
 
     for number, row in enumerate(products, start=1):
-        if len(row) != len(found):
-            raise BuildError(f"Product {number} has {len(row)} columns instead of {len(found)}.")
+        if len(row) != len(HEADINGS):
+            raise BuildError(f"Product {number} has {len(row)} columns instead of {len(HEADINGS)}.")
         for column in (SHOP, PRODUCT, PRICE):
             if not row[column].text:
                 raise BuildError(f"Product {number} has no value for {HEADINGS[column]!r}.")
 
-    return PriceSheet(updated, found, products)
+    return PriceSheet(updated, products)
 
 
 def is_unavailable(row: list[Cell]) -> bool:
@@ -230,26 +225,20 @@ def row_class(row: list[Cell]) -> str:
 
 
 def product_type(row: list[Cell]) -> str:
-    """Key of PRODUCT_TYPES. The old sheet format has no type, so there it is deduced."""
-    if len(row) > TYPE:
-        return next((key for key, label in PRODUCT_TYPES.items() if label == row[TYPE].text), "other")
-    if row[UNIT_COST].text not in ("", NO_VALUE):
-        return "protein"
-    return "creatine" if "creatin" in row[PRODUCT].text.casefold() else "other"
+    """Key of PRODUCT_TYPES. An unknown type counts as other."""
+    return next((key for key, label in PRODUCT_TYPES.items() if label == row[TYPE].text), "other")
 
 
 # The explicit ARIA roles keep the table semantics on narrow screens, where CSS lays rows out as cards.
-def render_product(row: list[Cell], headings: tuple[str, ...]) -> str:
-    if len(row) > TYPE and row[TYPE].text not in PRODUCT_TYPES.values():
+def render_product(row: list[Cell]) -> str:
+    if row[TYPE].text not in PRODUCT_TYPES.values():
         print(f"::warning::Unknown type {row[TYPE].text!r} for {row[PRODUCT].text!r}; filtered as «Otros».")
     cells = []
     for column, cell in enumerate(row[:TYPE]):  # The type only feeds the filter.
         text = escape(cell.text)
         if column != PRODUCT:
             empty = ' class="is-empty"' if cell.text in ("", NO_VALUE) else ""
-            # On narrow screens CSS shows this label, so it always matches the sheet's own heading.
-            label = f' data-label="{escape(headings[column])}"' if column == UNIT_COST else ""
-            cells.append(f'<td role="cell"{empty}{label}>{text}</td>')
+            cells.append(f'<td role="cell"{empty}>{text}</td>')
             continue
         if cell.link:
             text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
@@ -295,7 +284,7 @@ def render_filters(products: list[list[Cell]]) -> str:
 
 
 def render_table(sheet: PriceSheet) -> str:
-    headings = "".join(f'<th scope="col" role="columnheader">{escape(heading)}</th>' for heading in sheet.headings[:TYPE])
+    headings = "".join(f'<th scope="col" role="columnheader">{escape(heading)}</th>' for heading in HEADINGS[:TYPE])
     return "\n".join(
         [
             '<div class="price-table-scroll" role="region" aria-label="Tabla de precios" tabindex="0">',
@@ -304,7 +293,7 @@ def render_table(sheet: PriceSheet) -> str:
             f'          <thead role="rowgroup"><tr role="row">{headings}</tr></thead>',
             '          <tbody role="rowgroup">',
             # sorted() is stable, so products with the same rating keep the sheet's order.
-            *(render_product(row, sheet.headings) for row in sorted(sheet.products, key=deal_rank)),
+            *(render_product(row) for row in sorted(sheet.products, key=deal_rank)),
             "          </tbody>",
             "        </table>",
             "      </div>",

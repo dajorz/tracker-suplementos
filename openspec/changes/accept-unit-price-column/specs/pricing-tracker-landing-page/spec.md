@@ -5,7 +5,7 @@
 ### Requirement: Price table in served HTML
 The served page SHALL contain the price table as a semantic HTML `<table>`, present in the initial HTML response without executing JavaScript. The page SHALL NOT embed the published sheet in an iframe and SHALL NOT request it from the visitor's browser.
 
-The table SHALL show every product of the published sheet's prices tab, with these nine columns: shop, product, price range, current price, unit price, weekly variation, rating, date of the minimum and availability. Its `<caption>` SHALL show the sheet's last update date and time. The build SHALL accept exactly two sheet formats: ten columns, with "Precio por cantidad" as the fifth heading and a last "Tipo" column that is not shown in the table; or the previous nine, with "€/100 g prot." as the fifth. Any other set of headings SHALL stop the build. The page SHALL show the unit price heading the sheet uses, both as the column heading and as the label of that value on narrow screens. Column headings SHALL be `<th scope="col">` and each product name SHALL be a `<th scope="row">`. A product whose sheet entry has a valid HTTPS link SHALL link directly to that shop URL, without a Google redirect, opening in a new browsing context with `rel="noopener noreferrer"`.
+The table SHALL show every product of the published sheet's prices tab, with these nine columns: shop, product, price range, current price, unit price, weekly variation, rating, date of the minimum and availability. Its `<caption>` SHALL show the sheet's last update date and time. The sheet SHALL have a tenth and last column, "Tipo", which is not shown in the table. Any other set of headings SHALL stop the build. The unit price column SHALL be headed "Precio por cantidad", which is also the label of that value on narrow screens. Column headings SHALL be `<th scope="col">` and each product name SHALL be a `<th scope="row">`. A product whose sheet entry has a valid HTTPS link SHALL link directly to that shop URL, without a Google redirect, opening in a new browsing context with `rel="noopener noreferrer"`.
 
 Products SHALL be ordered by rating: "En su mínimo registrado", "Barato para su histórico", "En su precio habitual", "Sin cambios de precio", "Sin histórico suficiente", "Caro para su histórico" and "En su máximo registrado". Unavailable products SHALL come last whatever their rating, and an unknown rating SHALL rank with "Sin histórico suficiente". Products with the same rank SHALL keep the sheet's order. The legend SHALL explain this order.
 
@@ -55,12 +55,8 @@ Below 768 CSS pixels wide, each product SHALL be laid out as a card using CSS on
 - **WHEN** the contrast of text and links is measured in each of the four row states
 - **THEN** it is at least 4.5:1
 
-#### Scenario: Either sheet format is accepted
-- **WHEN** the sheet has the ten new columns or the nine previous ones
-- **THEN** the site is built with nine visible columns, and the unit price heading and its card label show the sheet's text
-
-#### Scenario: Mixed format is rejected
-- **WHEN** the sheet has "Precio por cantidad" but no "Tipo", or the reverse
+#### Scenario: Unexpected format is rejected
+- **WHEN** the sheet lacks "Tipo" or its fifth heading is not "Precio por cantidad"
 - **THEN** the build fails and the last valid version stays online
 
 ### Requirement: Methodology and provenance section
