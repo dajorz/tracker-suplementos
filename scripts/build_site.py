@@ -37,7 +37,7 @@ STATIC_FILES = (
     "robots.txt",
     "favicon-v1.png",
     "apple-touch-icon-v1.png",
-    "og-image-v1.png",
+    "og-image-v2.png",
 )
 
 START_MARKER = "<!-- price-table:start -->"
