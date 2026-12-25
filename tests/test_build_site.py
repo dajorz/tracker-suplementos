@@ -1,0 +1,167 @@
+import contextlib
+import io
+import re
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+import build_site  # noqa: E402
+from build_site import BuildError  # noqa: E402
+
+FIXTURE = (Path(__file__).parent / "fixtures" / "pubhtml.html").read_text(encoding="utf-8")
+
+
+def rendered_row(sheet_html: str, product: str) -> str:
+    table = build_site.render_table(build_site.parse_sheet(sheet_html))
+    return next(line for line in table.splitlines() if product in line)
+
+
+class ParseSheetTests(unittest.TestCase):
+    def assert_rejected(self, sheet_html: str, message: str) -> None:
+        self.assertNotEqual(sheet_html, FIXTURE, "the test did not modify the fixture")
+        with self.assertRaisesRegex(BuildError, message):
+            build_site.parse_sheet(sheet_html)
+
+    def test_reads_date_products_and_links(self):
+        sheet = build_site.parse_sheet(FIXTURE)
+        self.assertEqual(sheet.updated, "Última actualización: 25/12/2026 07:31 (hora de Madrid)")
+        self.assertGreaterEqual(len(sheet.products), build_site.MIN_PRODUCTS)
+        first = sheet.products[0]
+        self.assertEqual(
+            [cell.text for cell in first],
+            [
+                "HSN",
+                "100% Whey Protein Isolate (2Kg)",
+                "69,99 € [·●········] 93,91 €",
+                "72,99 €",
+                "3,92 € (2 kg · 93 %)",
+                "+0,00 € (+0,0 %)",
+                "Barato para su histórico",
+                "24/12/2026",
+                "Disponible (25/12/2026)",
+            ],
+        )
+        self.assertEqual(
+            first[build_site.PRODUCT].link,
+            "https://www.hsnstore.com/marcas/raw-series/100-whey-protein-isolate-2kg-sin-sabor",
+        )
+
+    def test_rejects_page_without_table(self):
+        self.assert_rejected("<html><body>Sign in</body></html>", "price table")
+
+    def test_rejects_renamed_heading(self):
+        self.assert_rejected(FIXTURE.replace(">Precio actual<", ">Precio<"), "column headings")
+
+    def test_rejects_missing_or_invalid_date(self):
+        self.assert_rejected(FIXTURE.replace("Última actualización", "Nota"), "update date")
+        self.assert_rejected(FIXTURE.replace("25/12/2026 07:31", "45/12/2026 07:31"), "update date")
+
+    def test_rejects_truncated_sheet(self):
+        rows = re.findall(r"<tr.*?</tr>", FIXTURE, re.S)
+        self.assert_rejected(f'<table class="waffle">{"".join(rows[:8])}</table>', "Only 5 products")
+
+    def test_rejects_missing_column(self):
+        self.assert_rejected(re.sub(r"<td[^>]*>72,99 €</td>", "", FIXTURE), "8 columns")
+
+    def test_rejects_missing_required_value(self):
+        self.assert_rejected(FIXTURE.replace(">72,99 €<", "><"), "no value for 'Precio actual'")
+
+
+class ShopUrlTests(unittest.TestCase):
+    def test_unwraps_google_redirect(self):
+        url = build_site.shop_url("https://www.google.com/url?q=https://shop.es/p?a%3D1%26b%3D2&sa=D")
+        self.assertEqual(url, "https://shop.es/p?a=1&b=2")
+
+    def test_rejects_anything_but_https(self):
+        for href in (None, "", "http://shop.es", "javascript:alert(1)", "/url?q=https://shop.es",
+                     "https://www.google.com/url?q=javascript:alert(1)", "https://[bad"):
+            with self.subTest(href=href):
+                self.assertIsNone(build_site.shop_url(href))
+
+
+class RenderTests(unittest.TestCase):
+    def test_row_states(self):
+        cases = {
+            "100% Real Whey Isolate (1814g": '<tr class="is-minimum">',
+            "100% Whey Protein Isolate (2Kg)": '<tr class="is-cheap">',
+            "Creatina Monohidrato 1000mg (240": '<tr class="is-unavailable">',
+            "Impact Diet Whey": "<tr>",
+        }
+        for product, opening in cases.items():
+            with self.subTest(product=product):
+                self.assertIn(opening, rendered_row(FIXTURE, product))
+
+    def test_unavailable_wins_over_minimum(self):
+        html = FIXTURE.replace("Sin histórico suficiente", "En su mínimo registrado")
+        self.assertIn('class="is-unavailable"', rendered_row(html, "Creatina Monohidrato 1000mg (240"))
+
+    def test_unknown_rating_is_white_and_warns(self):
+        html = FIXTURE.replace("Sin cambios de precio", "Nueva valoración")
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            row = rendered_row(html, "Impact Diet Whey")
+        self.assertIn("<tr>", row)
+        self.assertIn("::warning::Unknown rating 'Nueva valoración'", output.getvalue())
+
+    def test_cell_markup_is_escaped(self):
+        html = FIXTURE.replace("Impact Diet Whey", "&lt;script&gt;alert(1)&lt;/script&gt;")
+        table = build_site.render_table(build_site.parse_sheet(html))
+        self.assertNotIn("<script", table)
+        self.assertIn("&lt;script&gt;alert(1)", table)
+
+    def test_product_without_valid_link_is_plain_text(self):
+        html = FIXTURE.replace("q=https://www.hsnstore.com/marcas/raw-series/100-whey", "q=javascript:x")
+        row = rendered_row(html, "100% Whey Protein Isolate (2Kg)")
+        self.assertIn('<th scope="row">100% Whey Protein Isolate (2Kg)</th>', row)
+
+
+class InsertTableTests(unittest.TestCase):
+    def test_replaces_only_the_marked_region(self):
+        page = f"before {build_site.START_MARKER} fallback {build_site.END_MARKER} after"
+        result = build_site.insert_table(page, "TABLE")
+        self.assertRegex(result, r"(?s)^before .*TABLE.* after$")
+        self.assertNotIn("fallback", result)
+
+    def test_rejects_missing_duplicated_or_swapped_markers(self):
+        start, end = build_site.START_MARKER, build_site.END_MARKER
+        for page in ("", start, end, start + end + start + end, end + start):
+            with self.subTest(page=page), self.assertRaisesRegex(BuildError, "markers"):
+                build_site.insert_table(page, "TABLE")
+
+
+class BuildTests(unittest.TestCase):
+    def test_publishes_only_public_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "site"
+            build_site.build(FIXTURE, output)
+            self.assertEqual(
+                {path.name for path in output.iterdir()}, {"index.html", *build_site.STATIC_FILES}
+            )
+            page = (output / "index.html").read_text(encoding="utf-8")
+        self.assertIn("100% Whey Protein Isolate (2Kg)", page)
+        self.assertNotIn("<iframe", page)
+        self.assertNotIn("docs.google.com", page)
+
+    def test_writes_nothing_when_the_sheet_is_invalid(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "site"
+            with self.assertRaises(BuildError):
+                build_site.build("<html></html>", output)
+            self.assertFalse(output.exists())
+
+
+class FetchTests(unittest.TestCase):
+    def test_gives_up_after_the_allowed_attempts(self):
+        with mock.patch("build_site.time.sleep"), \
+             mock.patch("build_site.urllib.request.urlopen", side_effect=OSError("offline")) as urlopen, \
+             self.assertRaisesRegex(BuildError, "3 attempts: offline"):
+            build_site.fetch_sheet()
+        self.assertEqual(urlopen.call_count, build_site.FETCH_ATTEMPTS)
+
+
+if __name__ == "__main__":
+    unittest.main()
