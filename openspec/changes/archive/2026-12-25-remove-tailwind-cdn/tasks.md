@@ -10,4 +10,4 @@
 ## 2. Verificación
 
 - [x] 2.1 Comparar los estilos calculados de todos los elementos antes y después, a 320, 375, 768 y 1920 px
-- [ ] 2.2 Tras publicar, comprobar que `tailwind.css` responde 200 y que no hay peticiones a terceros antes del consentimiento
+- [x] 2.2 Tras publicar, comprobar que `tailwind.css` responde 200 y que no hay peticiones a terceros antes del consentimiento

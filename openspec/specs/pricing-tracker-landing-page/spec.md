@@ -4,19 +4,29 @@
 TBD - created by archiving change add-pricing-tracker-landing-page. Update Purpose after archive.
 ## Requirements
 ### Requirement: Static single-file landing page
-The system SHALL provide a landing page whose entire markup, styling and behaviour live in a single `index.html` file at the repository root, using semantic HTML5 and Tailwind CSS loaded from a CDN, with no build step required for deployment via GitHub Pages. The repository MAY contain additional static sibling assets at the root that are served verbatim and referenced from `index.html` (such as a social sharing image, `robots.txt` and `sitemap.xml`), provided none of them requires compilation, generation or any other pre-deployment processing.
+The system SHALL provide a landing page whose entire markup and behaviour live in a single `index.html` file at the repository root, using semantic HTML5. Its styling SHALL come from `index.html` itself and from `tailwind.css`, a stylesheet committed at the repository root and served from this site's own origin, containing the Tailwind CSS classes the page uses. The page SHALL NOT request any resource from a third party before the visitor accepts analytics cookies.
 
-#### Scenario: Page loads with no build tooling
-- **WHEN** `index.html` is served directly (e.g., via GitHub Pages) without any compilation step
-- **THEN** the page renders fully styled using the Tailwind CDN script and displays all sections (header, iframe, suggestion CTA, methodology, footer)
+The only pre-deployment processing SHALL be the insertion of the generated price table into its marked region of `index.html`. `tailwind.css` SHALL be generated during development, and an automated check on pull requests SHALL fail when it does not match the classes in `index.html`. The repository MAY contain additional static sibling assets at the root that are served verbatim (such as a social sharing image, `robots.txt` and `sitemap.xml`).
+
+#### Scenario: Source page is usable without generation
+- **WHEN** `index.html` is opened from the repository without running the generator
+- **THEN** the page renders fully styled, displays all sections, and shows a link to the published sheet in place of the price table
 
 #### Scenario: Sibling assets require no processing
 - **WHEN** the repository root is inspected
-- **THEN** every file other than `index.html` that the deployed site depends on is a static asset committed in its final served form, and no build, bundling or generation script exists
+- **THEN** every file other than `index.html` that the deployed site depends on is a static asset committed in its final served form, and the only build script is the price table generator
 
 #### Scenario: All markup and behaviour stay in one file
 - **WHEN** `index.html` is inspected
-- **THEN** it contains no reference to an external stylesheet or script file hosted in this repository, its only external script being the Tailwind CDN
+- **THEN** its only stylesheet reference is `tailwind.css`, and it references no external script file in its markup
+
+#### Scenario: No third-party requests before consent
+- **WHEN** a visitor without a stored consent choice loads the page and does not accept analytics cookies
+- **THEN** every request made by the page goes to this site's own origin
+
+#### Scenario: Outdated stylesheet is detected
+- **WHEN** a pull request adds a Tailwind class to `index.html` without regenerating `tailwind.css`
+- **THEN** the pull request check fails
 
 ### Requirement: SEO and social sharing metadata
 The page SHALL declare `lang="es"` on the `<html>` element and include a `<title>`, a `meta description`, a canonical link, Open Graph tags (`og:title`, `og:description`, `og:type`, `og:url`, `og:locale`, `og:image`, `og:image:width`, `og:image:height`, `og:image:alt`) and Twitter card tags (`twitter:card`, `twitter:title`, `twitter:description`).
@@ -25,7 +35,7 @@ The `<title>` SHALL lead with the search intent the page targets rather than the
 
 These metadata strings SHALL NOT be required to match the project description sentence rendered in the header; the header sentence states what the project is, while the metadata strings address a visitor who has not yet arrived.
 
-No metadata value SHALL contain a figure that changes over time, such as a product count, a shop count, a price or an update date, because the page has no build step able to refresh it.
+No metadata value SHALL contain a figure that changes over time, such as a product count, a shop count, a price or an update date, because the generator refreshes only the price table and leaves metadata untouched.
 
 `twitter:card` SHALL be `summary_large_image`. `og:image` SHALL be an absolute URL pointing to a raster image asset served from this site's own origin, at least 1200 pixels wide, with an aspect ratio between 1.85:1 and 2:1, and whose filename carries a version suffix so that a future redesign can be published under a new URL rather than relying on third-party scrapers invalidating a cached one. The declared `og:image:width` and `og:image:height` SHALL match the asset's real dimensions exactly.
 
@@ -76,13 +86,13 @@ The image SHALL use a single uniform background colour edge to edge. It SHALL NO
 - **THEN** it shows no price, no product count, no shop count and no date, so it cannot contradict the site while cached by a scraper
 
 ### Requirement: Product suggestion call to action
-The page SHALL display a call to action positioned below the embedded spreadsheet, headed "¿Echas en falta algún producto?", inviting visitors to suggest missing products or send any other feedback, with a link styled as a button labeled "Proponer producto". The link SHALL open the visitor's mail client at the site owner's address with the prefilled subject "Sugerencia para el tracker". This section SHALL NOT contain an email input field, SHALL NOT submit to any third-party form service, and SHALL NOT offer price-drop alerts.
+The page SHALL display a call to action positioned below the price table, headed "¿Echas en falta algún producto?", inviting visitors to suggest missing products or send any other feedback, with a link styled as a button labeled "Proponer producto". The link SHALL open the visitor's mail client at the site owner's address with the prefilled subject "Sugerencia para el tracker". This section SHALL NOT contain an email input field, SHALL NOT submit to any third-party form service, and SHALL NOT offer price-drop alerts.
 
 The site owner's address SHALL NOT appear as a literal string anywhere in the repository, not only in the served HTML. The repository is public and is itself served by GitHub Pages, so its source files are plain-text surfaces indexed by search engines and queryable through code search — the same harvesting vector the runtime assembly exists to defeat. Specification artefacts SHALL therefore refer to the address descriptively rather than reproducing it.
 
-#### Scenario: Call to action follows the spreadsheet
+#### Scenario: Call to action follows the price table
 - **WHEN** the page HTML is inspected
-- **THEN** the suggestion section appears after the iframe section in document order
+- **THEN** the suggestion section appears after the price table section in document order
 
 #### Scenario: Visitor suggests a product
 - **WHEN** a visitor activates the "Proponer producto" button
@@ -103,93 +113,6 @@ The site owner's address SHALL NOT appear as a literal string anywhere in the re
 #### Scenario: Suggestion section offers no alerts
 - **WHEN** the suggestion section's copy is read
 - **THEN** it invites product suggestions and feedback only, and does not offer or link to price-drop alerts
-
-### Requirement: Embedded Google Sheet iframe
-The page SHALL embed the published Google Sheet in a responsive `<iframe>` that spans the full width of its own section, has no visible border, and has lazy loading enabled.
-
-When measurement succeeds, the page SHALL automatically size the iframe to fit the published table and its horizontal scrollbar, without a manually maintained height per product. The page SHALL recalculate when the iframe's available width or effective display scale changes. When measurement fails or JavaScript is unavailable, the iframe SHALL remain visible and scrollable with an initial or last valid height; measurement failures SHALL be reported without hiding the sheet.
-
-The iframe SHALL NOT be framed as a card: it SHALL have no rounded corners and no shadow. It SHALL be composited with `mix-blend-mode: multiply`, so that the opaque white background painted by the published document, including any width left unused to the right of the table, renders in the page background colour.
-
-The iframe section SHALL use a centred container wider than the reading width used by the header text, capped so that the iframe is at most 1296 CSS pixels wide, which is the published table's width plus 16 CSS pixels of room for a scrollbar. The header, the Telegram strip, the suggestion section, the methodology section and the footer SHALL keep the reading width, and widening the iframe section SHALL NOT cause the page itself to overflow horizontally.
-
-The iframe `src` SHALL point to the published document pinned to the prices tab (`gid=0` with `single=true`), SHALL suppress the publication title bar (`chrome=false`) and the sheet tab bar (`widget=false`), SHALL hide row and column headers (`headers=false`), and SHALL NOT restrict the published range.
-
-#### Scenario: Iframe renders the published sheet
-- **WHEN** the page loads
-- **THEN** the iframe's `src` points to the published Google Sheets URL and the sheet content is visible in a borderless frame spanning its section's width
-
-#### Scenario: Embed is not framed as a card
-- **WHEN** the iframe's computed style is inspected
-- **THEN** its `border-radius` is 0, its `box-shadow` is `none` and its `mix-blend-mode` is `multiply`
-
-#### Scenario: Embed has no inner vertical scroll
-- **WHEN** the iframe has loaded and automatic measurement has succeeded
-- **THEN** the published table's scroll container has no vertical overflow, and a vertical scroll gesture over the table scrolls the page
-
-#### Scenario: Recalibrated height accommodates the current table on desktop
-- **WHEN** automatic measurement succeeds at a 1920px-wide viewport after the sheet has loaded
-- **THEN** the published table's scroll container has `scrollHeight` less than or equal to `clientHeight`, and a vertical scroll gesture over the table scrolls the page rather than the inner container
-
-#### Scenario: Recalibrated height leaves room for mobile horizontal scrolling
-- **WHEN** automatic measurement succeeds at a 375px-wide viewport after the sheet has loaded
-- **THEN** the published table's scroll container has `scrollHeight` less than or equal to `clientHeight`, all columns remain reachable by horizontal scrolling inside the embed, and a vertical scroll gesture over the table scrolls the page
-
-#### Scenario: Height follows the number of products
-- **WHEN** products are added to or removed from the published sheet and the page is loaded after publication with successful measurement
-- **THEN** the iframe height fits the new table and its horizontal scrollbar without editing the page or a height constant for the new product count
-
-#### Scenario: Height responds to width changes
-- **WHEN** the iframe's available width changes and the new measurement succeeds
-- **THEN** the iframe height fits the table and scrollbar at the new width, and an older asynchronous measurement does not overwrite the latest result
-
-#### Scenario: Height responds to display-scale changes
-- **WHEN** the browser window moves to a display with a different effective pixel scale while the page remains open
-- **THEN** the page takes a new measurement and applies it if it succeeds
-
-#### Scenario: Measurement fails
-- **WHEN** the publication cannot be read or measured, including a network, CORS, structure or invalid-measurement failure
-- **THEN** an identifiable error is reported and the original iframe remains visible and scrollable at its initial or last valid height
-
-#### Scenario: JavaScript is unavailable
-- **WHEN** JavaScript is disabled
-- **THEN** the original iframe retains an initial height and remains visible and scrollable
-
-#### Scenario: Unused width blends into the page
-- **WHEN** the page is viewed at a 1920px-wide viewport and the published table is narrower than the iframe
-- **THEN** the area between the table's right edge and the iframe's right edge renders in the page background colour rather than white
-
-#### Scenario: Lazy loading
-- **WHEN** the page HTML is inspected
-- **THEN** the iframe element includes the `loading="lazy"` attribute
-
-#### Scenario: Whole table visible on a wide desktop
-- **WHEN** the page is viewed at a 1920px-wide viewport and the published table is at most 1280 CSS pixels wide
-- **THEN** the iframe is 1296 CSS pixels wide, every column of the table is visible without horizontal scrolling, and no more than 16 CSS pixels separate the table's right edge from the iframe's right edge
-
-#### Scenario: Iframe uses the available width on a laptop
-- **WHEN** the page is viewed at a 1280px-wide viewport
-- **THEN** the iframe spans the document's client width minus 32 CSS pixels of horizontal padding (1248 CSS pixels with overlay scrollbars), wider than the reading width of the header text
-
-#### Scenario: Text keeps the reading width
-- **WHEN** the page is viewed at a viewport 1024px wide or wider
-- **THEN** the header text, the suggestion section and the methodology section share the same left edge, and neither section is wider than 864 CSS pixels
-
-#### Scenario: Mobile width is unchanged
-- **WHEN** the page is viewed at a 375px-wide viewport
-- **THEN** the iframe is as wide as the header's content box
-
-#### Scenario: Page does not overflow horizontally
-- **WHEN** the page is viewed at 375px, 1280px or 1920px wide
-- **THEN** the document's scroll width equals its client width, so no page-level horizontal scrollbar appears
-
-#### Scenario: Embed carries no Google chrome
-- **WHEN** the iframe has loaded
-- **THEN** no publication title bar and no sheet tab bar are rendered inside it, and the first visible content is the first row of the prices tab
-
-#### Scenario: Embed URL is pinned and unrestricted
-- **WHEN** the iframe `src` is inspected
-- **THEN** its query string contains `gid=0`, `single=true`, `widget=false`, `headers=false` and `chrome=false`, and contains no `range` parameter
 
 ### Requirement: Consent-gated Google Analytics 4 integration
 The page SHALL display a cookie-consent banner on first visit offering accept and reject actions, persist the visitor's choice, and load the GA4 `gtag.js` snippet with measurement ID `G-Y49TC503Y9` only after consent is accepted.
@@ -242,11 +165,11 @@ The page SHALL display a compact, left-aligned header bar at the top of the page
 - **THEN** no "Actualizado en tiempo real" badge or equivalent status indicator is present
 
 ### Requirement: Price accuracy disclaimer
-The page SHALL display a persistent notice inside the `<footer>`, stating that the price record is unofficial and unaffiliated with the shops, that the figures may be out of date, and that the price shown on the shop's own page always prevails. The notice SHALL be the first content of the footer, SHALL be rendered at a smaller type size than body copy, and SHALL NOT be dismissible, collapsible, abbreviated, or hidden behind an interaction. No notice strip SHALL remain between the header and the embedded spreadsheet.
+The page SHALL display a persistent notice inside the `<footer>`, stating that the price record is unofficial and unaffiliated with the shops, that the figures may be out of date, and that the price shown on the shop's own page always prevails. The notice SHALL be the first content of the footer, SHALL be rendered at a smaller type size than body copy, and SHALL NOT be dismissible, collapsible, abbreviated, or hidden behind an interaction. No notice strip SHALL remain between the header and the price table.
 
 #### Scenario: Disclaimer lives in the footer
 - **WHEN** the page HTML is inspected
-- **THEN** the disclaimer text is the first content inside the `<footer>` element, and no `<aside>` carrying it exists between the header and the embedded spreadsheet
+- **THEN** the disclaimer text is the first content inside the `<footer>` element, and no `<aside>` carrying it exists between the header and the price table
 
 #### Scenario: Disclaimer cannot be hidden
 - **WHEN** the page HTML is inspected
@@ -257,7 +180,7 @@ The page SHALL display a persistent notice inside the `<footer>`, stating that t
 - **THEN** it communicates that the record is unofficial and unaffiliated with the shops, that figures may be outdated, and that the shop page's price prevails
 
 #### Scenario: Disclaimer text is preserved in full
-- **WHEN** the footer disclaimer is compared with the wording previously rendered above the spreadsheet
+- **WHEN** the footer disclaimer is compared with the wording previously rendered above the price table
 - **THEN** the sentence is unchanged, neither shortened nor summarised
 
 #### Scenario: Disclaimer remains legible
@@ -265,26 +188,26 @@ The page SHALL display a persistent notice inside the `<footer>`, stating that t
 - **THEN** the contrast ratio is at least 4.5:1
 
 ### Requirement: Spreadsheet leads the main content
-The embedded spreadsheet SHALL be the first element of the main content, immediately below the header and the Telegram call-to-action strip, with no call-to-action card, notice strip or section preceding it. A single full-width slim strip, no taller than two text lines on desktop viewports, linking to the project's Telegram channel is the only block permitted between the header and the spreadsheet.
+The price table SHALL be the first element of the main content, immediately below the header and the Telegram call-to-action strip, with no call-to-action card, notice strip or section preceding it. A single full-width slim strip, no taller than two text lines on desktop viewports, linking to the project's Telegram channel is the only block permitted between the header and the price table.
 
-#### Scenario: Spreadsheet precedes all other main content
+#### Scenario: Table precedes all other main content
 - **WHEN** the page HTML is inspected
-- **THEN** the iframe section is the first child section of `<main>`, and the suggestion section appears after it in document order
+- **THEN** the price table section is the first child section of `<main>`, and the suggestion section appears after it in document order
 
-#### Scenario: Spreadsheet visible on a laptop viewport
+#### Scenario: Table visible on a laptop viewport
 - **WHEN** the page is viewed at a viewport 900px tall
-- **THEN** the top of the embedded spreadsheet is visible without scrolling
+- **THEN** the top of the price table is visible without scrolling
 
-#### Scenario: Telegram strip is the only block above the spreadsheet
-- **WHEN** the region between the header and the embedded spreadsheet is inspected
+#### Scenario: Telegram strip is the only block above the price table
+- **WHEN** the region between the header and the price table is inspected
 - **THEN** it contains the Telegram call-to-action strip and nothing else, with no notice strip and no CTA card carrying a heading, body copy and a centred button
 
 #### Scenario: Preamble stays within budget
-- **WHEN** the distance between the top of the viewport and the top edge of the embedded spreadsheet is measured at a 375px-wide viewport
+- **WHEN** the distance between the top of the viewport and the top edge of the price table is measured at a 375px-wide viewport
 - **THEN** it is no greater than 220 CSS pixels
 
 ### Requirement: Accessible cookie policy
-The page SHALL provide a cookie policy, reachable before consent is given, that states which cookies are set, their purpose and approximate retention, the third-party data controller with links to its privacy policy and opt-out mechanism, the browser storage used to persist the consent choice, and the presence of the embedded Google Sheets iframe. The policy SHALL be rendered in a modal dialog so that it occupies no vertical space in the page flow.
+The page SHALL provide a cookie policy, reachable before consent is given, that states which cookies are set, their purpose and approximate retention, the third-party data controller with links to its privacy policy and opt-out mechanism, and the browser storage used to persist the consent choice. The policy SHALL NOT claim that the page embeds Google Sheets content. The policy SHALL be rendered in a modal dialog so that it occupies no vertical space in the page flow.
 
 #### Scenario: Policy reachable from the consent banner
 - **WHEN** the visitor activates the "Más información" control in the consent banner
@@ -292,11 +215,11 @@ The page SHALL provide a cookie policy, reachable before consent is given, that 
 
 #### Scenario: Policy content is complete
 - **WHEN** the cookie policy is open
-- **THEN** it names the `_ga` and `_ga_Y49TC503Y9` cookies with their purpose and approximate two-year retention, identifies Google Ireland Limited as controller with links to its privacy policy and opt-out add-on, describes the `cookie-consent` localStorage key, and mentions the embedded Google Sheets document
+- **THEN** it names the `_ga` and `_ga_Y49TC503Y9` cookies with their purpose and approximate two-year retention, identifies Google Ireland Limited as controller with links to its privacy policy and opt-out add-on, describes the `cookie-consent` localStorage key, and does not mention any embedded Google Sheets document
 
 #### Scenario: Policy adds no vertical space
 - **WHEN** the page is loaded and the policy has not been opened
-- **THEN** the policy content is not rendered in the page flow and does not affect the position of the embedded spreadsheet
+- **THEN** the policy content is not rendered in the page flow and does not affect the position of the price table
 
 #### Scenario: Policy can be dismissed
 - **WHEN** the visitor activates the "Cerrar" control in the open policy dialog
@@ -315,7 +238,7 @@ The page SHALL display a persistent control that reopens the consent banner so t
 
 #### Scenario: Revocation control is unobtrusive but legible
 - **WHEN** the page is rendered
-- **THEN** the control sits in the footer below `<main>` in small, muted text, meets 4.5:1 contrast, offers a hit area of at least 24×24 CSS pixels, and does not push the embedded spreadsheet below the fold
+- **THEN** the control sits in the footer below `<main>` in small, muted text, meets 4.5:1 contrast, offers a hit area of at least 24×24 CSS pixels, and does not push the price table below the fold
 
 #### Scenario: Control remains distinguishable among footer text
 - **WHEN** the footer is rendered alongside the disclaimer and the community credit
@@ -368,11 +291,11 @@ All page text SHALL meet a contrast ratio of at least 4.5:1 against its backgrou
 - **THEN** its accessible name states that a new window will open
 
 ### Requirement: Telegram channel call to action
-The page SHALL display a full-width slim strip, no taller than two text lines on desktop viewports, positioned immediately below the header and above the embedded spreadsheet, linking to the project's Telegram channel at `https://t.me/NutriChollos`. The entire strip SHALL be a single link, and it SHALL display a pill-shaped, non-interactive action indicator to the right of the copy at every viewport, never stacked beneath it. The strip SHALL be separated from the spreadsheet by a lime bottom line. The strip SHALL identify the channel as belonging to this tracker, SHALL describe the alerts as triggered when a product reaches its recorded minimum rather than an all-time historical minimum, SHALL word the detection conditionally, and SHALL NOT promise any message frequency. The strip link SHALL be the only actionable control in the region above the spreadsheet and SHALL present a hit area of at least 44 CSS pixels tall; on viewports narrower than 640 CSS pixels the action indicator SHALL itself render at least 44 CSS pixels tall. The link SHALL open in a new browsing context with `rel="noopener noreferrer"`, SHALL set no cookie, and SHALL remain fully usable without consent. Any click measurement SHALL reuse the existing consent gate.
+The page SHALL display a full-width slim strip, no taller than two text lines on desktop viewports, positioned immediately below the header and above the price table, linking to the project's Telegram channel at `https://t.me/NutriChollos`. The entire strip SHALL be a single link, and it SHALL display a pill-shaped, non-interactive action indicator to the right of the copy at every viewport, never stacked beneath it. The strip SHALL be separated from the price table by a lime bottom line. The strip SHALL identify the channel as belonging to this tracker, SHALL describe the alerts as triggered when a product reaches its recorded minimum rather than an all-time historical minimum, SHALL word the detection conditionally, and SHALL NOT promise any message frequency. The strip link SHALL be the only actionable control in the region above the price table and SHALL present a hit area of at least 44 CSS pixels tall; on viewports narrower than 640 CSS pixels the action indicator SHALL itself render at least 44 CSS pixels tall. The link SHALL open in a new browsing context with `rel="noopener noreferrer"`, SHALL set no cookie, and SHALL remain fully usable without consent. Any click measurement SHALL reuse the existing consent gate.
 
 #### Scenario: Channel is discoverable without scrolling
 - **WHEN** a visitor opens the page at a viewport 900px tall
-- **THEN** the Telegram strip is visible without scrolling, and the top edge of the embedded spreadsheet remains visible
+- **THEN** the Telegram strip is visible without scrolling, and the top edge of the price table remains visible
 
 #### Scenario: Strip follows the header directly
 - **WHEN** the page HTML is inspected
@@ -402,8 +325,8 @@ The page SHALL display a full-width slim strip, no taller than two text lines on
 - **WHEN** the strip's copy is read
 - **THEN** it refers to a recorded minimum rather than an unqualified "mínimo histórico", attributes the detection to the bot in a conditional clause so no exhaustiveness is promised, and names no message frequency or cadence
 
-#### Scenario: Only the Telegram strip is actionable above the spreadsheet
-- **WHEN** the page region above the embedded spreadsheet is inspected
+#### Scenario: Only the Telegram strip is actionable above the price table
+- **WHEN** the page region above the price table is inspected
 - **THEN** the Telegram strip link is the only link or button in that region
 
 #### Scenario: Link opens safely in a new tab
@@ -422,9 +345,9 @@ The page SHALL display a full-width slim strip, no taller than two text lines on
 - **WHEN** a visitor who has accepted the consent banner activates the strip
 - **THEN** a `join_telegram` event is sent to the existing GA4 property
 
-#### Scenario: Mobile layout preserves the spreadsheet
+#### Scenario: Mobile layout preserves the price table
 - **WHEN** the page is viewed at a 375×667 viewport
-- **THEN** the header and Telegram strip stack without overlapping and the top edge of the embedded spreadsheet is still on screen
+- **THEN** the header and Telegram strip stack without overlapping and the top edge of the price table is still on screen
 
 ### Requirement: Footer carries the project's secondary information
 The `<footer>` SHALL carry, in this order, the full price accuracy disclaimer, the official accounts line, the community credit "Con feedback de la comunidad de Reddit", and the "Cookies" consent revocation control. The footer SHALL remain a landmark element and SHALL NOT contain any control that competes with the Telegram call to action.
@@ -439,35 +362,35 @@ The `<footer>` SHALL carry, in this order, the full price accuracy disclaimer, t
 
 #### Scenario: Footer stays out of the way
 - **WHEN** the page is viewed at a 375×667 viewport
-- **THEN** the footer renders below the suggestion section and does not overlap the embedded spreadsheet or the consent banner
+- **THEN** the footer renders below the suggestion section and does not overlap the price table or the consent banner
 
 #### Scenario: Footer introduces no competing call to action
 - **WHEN** the footer's interactive elements are inspected
 - **THEN** the only controls present are the three official account links and the "Cookies" button, all styled as inline text rather than as button-like calls to action
 
 ### Requirement: Methodology and provenance section
-The page SHALL render a methodology section as the last section of `<main>`, positioned after the embedded spreadsheet and after the product suggestion call to action. It SHALL be introduced by an `<h2>` and subdivided by `<h3>` headings, and SHALL explain, in prose aimed at a first-time reader of the table: which shops are tracked, which product categories are covered, what the price per 100 g of protein means and why it allows comparing different pack sizes, what the "mínimo registrado" figure is and how it differs from a struck-through list price, how often the data is refreshed, and who is behind the project.
+The page SHALL render a methodology section as the last section of `<main>`, positioned after the price table and after the product suggestion call to action. It SHALL be introduced by an `<h2>` and subdivided by `<h3>` headings, and SHALL explain, in prose aimed at a first-time reader of the table: which shops are tracked, which product categories are covered, what the price per 100 g of protein means and why it allows comparing different pack sizes, what the "mínimo registrado" figure is and how it differs from a struck-through list price, how often the data is refreshed, and who is behind the project.
 
 The section SHALL disclose the project's commercial relationship with the tracked shops as a statement of **present fact**, covering both this page and the Telegram channel this page links to, and SHALL NOT phrase that disclosure as a perpetual commitment. Where the two surfaces differ, the disclosure SHALL name the difference, since the page funnels visitors into the channel.
 
 Independently of that disclosure, the section SHALL state that the ordering of the table and the recorded minimum derive from observed prices alone and are never influenced by any commercial arrangement. That statement is structural rather than conditional: it SHALL remain true regardless of how either surface is monetised.
 
-It SHALL NOT state any figure that changes over time, such as a product count, a shop count, a specific price or a specific date, because no build step exists to refresh it. It SHALL NOT be written to accumulate search keywords: every subsection SHALL answer a question a reader of the table would genuinely have, and keyword coverage SHALL be a consequence of that rather than its purpose.
+It SHALL NOT state any figure that changes over time, such as a product count, a shop count, a specific price or a specific date, because the generator refreshes only the price table. It SHALL NOT be written to accumulate search keywords: every subsection SHALL answer a question a reader of the table would genuinely have, and keyword coverage SHALL be a consequence of that rather than its purpose.
 
 #### Scenario: Section is the last content of main
 - **WHEN** the page HTML is inspected
-- **THEN** the methodology section is the final `<section>` inside `<main>`, appearing after both the iframe section and the suggestion section in document order
+- **THEN** the methodology section is the final `<section>` inside `<main>`, appearing after both the price table section and the suggestion section in document order
 
 #### Scenario: Suggestion CTA is not buried
-- **WHEN** the distance between the bottom of the iframe section and the top of the suggestion section is inspected
+- **WHEN** the distance between the bottom of the price table section and the top of the suggestion section is inspected
 - **THEN** no other section separates them, so the call to action remains the first content a visitor meets after the table
 
 #### Scenario: Tracked shops appear in the page's own HTML
-- **WHEN** the served HTML is searched outside the iframe
+- **WHEN** the served HTML is searched outside the price table
 - **THEN** the names of all tracked shops appear in the methodology section's prose
 
 #### Scenario: Product vocabulary appears in the page's own HTML
-- **WHEN** the served HTML is searched outside the iframe
+- **WHEN** the served HTML is searched outside the price table
 - **THEN** the covered product categories are named in prose, including creatine monohydrate, Creapure, whey concentrate, whey isolate and casein
 
 #### Scenario: Comparison figures are explained
@@ -503,9 +426,9 @@ It SHALL NOT state any figure that changes over time, such as a product count, a
 - **THEN** it contains no product count, shop count, specific price or specific date that would require manual updating
 
 ### Requirement: Structured data
-The page SHALL embed structured data as a single inline `application/ld+json` script declaring a `Dataset` describing the price record, a `Person` identifying its maintainer, an `Organization` named "NutriChollos" representing the brand, and a `WebSite` for this site. The `Organization` SHALL declare the canonical URL, an absolute `logo` URL served from this origin, `founder` referencing the `Person`, and `sameAs` listing exactly the official accounts defined by the official accounts requirement. The `WebSite` and the `Dataset` SHALL each declare the `Organization` as `publisher`. The `Dataset` SHALL declare an open-ended `temporalCoverage` and SHALL NOT declare `dateModified`, since no build step can refresh it and a frozen date is a worse signal than none.
+The page SHALL embed structured data as a single inline `application/ld+json` script declaring a `Dataset` describing the price record, a `Person` identifying its maintainer, an `Organization` named "NutriChollos" representing the brand, and a `WebSite` for this site. The `Organization` SHALL declare the canonical URL, an absolute `logo` URL served from this origin, `founder` referencing the `Person`, and `sameAs` listing exactly the official accounts defined by the official accounts requirement. The `WebSite` and the `Dataset` SHALL each declare the `Organization` as `publisher`. The `Dataset` SHALL declare an open-ended `temporalCoverage` and SHALL NOT declare `dateModified`, since the generator refreshes only the price table and a frozen date is a worse signal than none.
 
-The page SHALL NOT declare `Product` or `Offer` markup for the tracked items, because those items are rendered inside a third-party iframe and are therefore not content of this page, and because `Offer` would assert that this site sells them, which is false. The page SHALL NOT declare `FAQPage` or a `SearchAction`, whose corresponding result types are no longer available to a site of this kind.
+The page SHALL NOT declare `Product` or `Offer` markup for the tracked items, because the page is a comparison of many items rather than a page about one product, and because `Offer` would assert that this site sells them, which is false. The page SHALL NOT declare `FAQPage` or a `SearchAction`, whose corresponding result types are no longer available to a site of this kind.
 
 #### Scenario: Structured data is present and valid
 - **WHEN** the page HTML is inspected
@@ -540,7 +463,7 @@ The page SHALL NOT declare `Product` or `Offer` markup for the tracked items, be
 - **THEN** its `name` is "NutriChollos", its `url` is the canonical URL, its `publisher` references the `Organization`, and it declares no `potentialAction`
 
 ### Requirement: Crawler directives and sitemap
-The site SHALL serve a `robots.txt` and a `sitemap.xml` from its served root. The `robots.txt` SHALL permit all user agents and SHALL declare the absolute URL of the sitemap. The `sitemap.xml` SHALL list the canonical URL of the landing page and SHALL NOT declare a `lastmod`, since no build step can refresh it.
+The site SHALL serve a `robots.txt` and a `sitemap.xml` from its served root. The `robots.txt` SHALL permit all user agents and SHALL declare the absolute URL of the sitemap. The `sitemap.xml` SHALL list the canonical URL of the landing page and SHALL NOT declare a `lastmod`, since the file is static and the generator does not refresh it.
 
 #### Scenario: Robots file permits crawling and points to the sitemap
 - **WHEN** `robots.txt` is fetched from the served root
@@ -570,7 +493,7 @@ The page SHALL carry a Google Search Console verification meta tag in `<head>`, 
 - **THEN** it is a URL-prefix property scoped to the project's subfolder, since the site has no DNS control and therefore cannot use a domain property
 
 ### Requirement: Brand palette
-The page SHALL use the project's brand colours, navy `#051322` and lime `#98F13E`, as its only accent colours, with neutral greys reserved for body copy, borders and backgrounds. Navy SHALL be the colour of the `<h1>`, of the section headings, of the fill of every brand button and action indicator, and of the footer's consent revocation control. Lime SHALL appear only as text or icon colour on a navy fill, or as a non-text decorative line; it SHALL NOT be used as a text colour on a light background. The page background and the area behind the embedded spreadsheet SHALL remain light, so that the iframe's multiply blending keeps the published table legible. Colours from the default Tailwind `sky` palette SHALL NOT appear on the page.
+The page SHALL use the project's brand colours, navy `#051322` and lime `#98F13E`, as its only accent colours, with neutral greys reserved for body copy, borders and backgrounds. Navy SHALL be the colour of the `<h1>`, of the section headings, of the fill of every brand button and action indicator, and of the footer's consent revocation control. Lime SHALL appear only as text or icon colour on a navy fill, or as a non-text decorative line; it SHALL NOT be used as a text colour on a light background. The page background and the area behind the price table SHALL remain light, so that the table's row colours stay legible. Colours from the default Tailwind `sky` palette SHALL NOT appear on the page.
 
 #### Scenario: Lime never sits as text on a light background
 - **WHEN** every text node and icon whose computed colour is `#98F13E` is inspected
@@ -584,9 +507,9 @@ The page SHALL use the project's brand colours, navy `#051322` and lime `#98F13E
 - **WHEN** the computed colour of the `<h1>` and of each section `<h2>` is inspected
 - **THEN** it is the navy `#051322`
 
-#### Scenario: Spreadsheet area stays light
-- **WHEN** the computed background behind the embedded iframe is inspected
-- **THEN** it is the light page background, and the iframe still has `mix-blend-mode: multiply`
+#### Scenario: Table area stays light
+- **WHEN** the computed background behind the price table is inspected
+- **THEN** it is the light page background
 
 #### Scenario: No off-brand blue remains
 - **WHEN** the page HTML is inspected
@@ -612,9 +535,9 @@ The page SHALL list, in the footer, the project's official accounts as inline te
 - **THEN** the profile opens in a new browsing context, `window.opener` is null, and no cookie or analytics request is made
 
 ### Requirement: Price table legend
-The page SHALL display a legend directly after the embedded spreadsheet and before the suggestion section, explaining the row states and the price range indicator of the published sheet. The legend SHALL NOT be placed between the header and the spreadsheet.
+The page SHALL display a legend directly after the price table and before the suggestion section, explaining the row states and the price range indicator of the price table. The legend SHALL NOT be placed between the header and the price table.
 
-The legend SHALL describe four row states, each with a colour swatch matching the published sheet and a text label, so that meaning does not depend on colour alone:
+The legend SHALL describe four row states, each with a colour swatch matching the price table and a text label, so that meaning does not depend on colour alone:
 - dark green (`#93c47d`): the product is at its recorded minimum;
 - light green (`#d9ead3`): cheap compared with its own history;
 - white: usual price, not enough history, or no price changes;
@@ -622,18 +545,18 @@ The legend SHALL describe four row states, each with a colour swatch matching th
 
 The legend SHALL explain that the range column reads `minimum [·●········] maximum` of the prices recorded for that product, that the dot marks where the current price falls within that range, and that a dot on the left means the current price is close to its recorded minimum. It SHALL note that the indicator is relative to that product's own history, so with little history or a narrow range it carries little information.
 
-When the published sheet changes its row colours or the range format, the legend SHALL be updated in the same change.
+When the generator's row colours or the range format change, the legend SHALL be updated in the same change.
 
-#### Scenario: Legend follows the spreadsheet
+#### Scenario: Legend follows the price table
 - **WHEN** the page HTML is inspected
-- **THEN** the legend appears after the iframe and before the suggestion section, and nothing new appears between `</header>` and the iframe
+- **THEN** the legend appears after the price table and before the suggestion section, and nothing new appears between `</header>` and the price table
 
 #### Scenario: Row states are explained without relying on colour
 - **WHEN** the legend is read with colours disabled
 - **THEN** each of the four row states is still identifiable by its text label, and the not-available state is shown with struck-through sample text
 
-#### Scenario: Swatches match the sheet
-- **WHEN** the swatch colours are compared with the background colours used by the published sheet
+#### Scenario: Swatches match the table
+- **WHEN** the swatch colours are compared with the row background colours used by the price table
 - **THEN** they match for dark green, light green and the not-available grey
 
 #### Scenario: Range indicator is explained
@@ -643,3 +566,82 @@ When the published sheet changes its row colours or the range format, the legend
 #### Scenario: Legend text is legible
 - **WHEN** the contrast of the legend text against its background is measured
 - **THEN** it is at least 4.5:1
+
+### Requirement: Price table in served HTML
+The served page SHALL contain the price table as a semantic HTML `<table>`, present in the initial HTML response without executing JavaScript. The page SHALL NOT embed the published sheet in an iframe and SHALL NOT request it from the visitor's browser.
+
+The table SHALL show every product of the published sheet's prices tab, in the sheet's order, with its nine columns: shop, product, price range, current price, price per 100 g of protein, weekly variation, rating, date of the minimum and availability. Its `<caption>` SHALL show the sheet's last update date and time. Column headings SHALL be `<th scope="col">` and each product name SHALL be a `<th scope="row">`. A product whose sheet entry has a valid HTTPS link SHALL link directly to that shop URL, without a Google redirect, opening in a new browsing context with `rel="noopener noreferrer"`.
+
+Each row SHALL take exactly one state, evaluated in this order: grey with struck-through text when the product is not available; dark green (`#93c47d`) when the rating is "En su mínimo registrado"; light green (`#d9ead3`) when the rating is "Barato para su histórico"; white otherwise. The rating text SHALL remain visible, so that meaning does not depend on colour alone.
+
+The table section SHALL use a centred container wider than the reading width of the header text, with content at most 1296 CSS pixels wide. When the table is wider than the available space, it SHALL scroll horizontally inside its own container, which SHALL be keyboard focusable and have an accessible name. The table SHALL NOT scroll vertically inside the page.
+
+#### Scenario: Products are in the initial HTML
+- **WHEN** the live page is requested with a client that does not execute JavaScript
+- **THEN** the response contains the name, current price and price range of every product in the last generated table
+
+#### Scenario: Table matches the sheet
+- **WHEN** the generated table is compared with the published sheet it was generated from
+- **THEN** both have the same products in the same order and the same text in all nine columns
+
+#### Scenario: No request to Google Sheets
+- **WHEN** a visitor loads the page
+- **THEN** there is no iframe showing the sheet and the browser makes no request to `docs.google.com`
+
+#### Scenario: Update time is visible
+- **WHEN** the table is read
+- **THEN** its caption shows the last update date and time stated by the sheet, not the time of generation
+
+#### Scenario: Product links go directly to the shop
+- **WHEN** a product link is inspected
+- **THEN** its `href` is the shop's HTTPS URL and not a `google.com/url` redirect
+
+#### Scenario: Unavailable product
+- **WHEN** a product is not available and its rating is also "En su mínimo registrado"
+- **THEN** its row is grey with struck-through text, not dark green
+
+#### Scenario: Whole table visible on a wide desktop
+- **WHEN** the page is viewed at a 1920px-wide viewport
+- **THEN** all nine columns are visible without horizontal scrolling
+
+#### Scenario: Table is usable on mobile
+- **WHEN** the page is viewed at a 375px-wide viewport
+- **THEN** every column is reachable by scrolling horizontally inside the table's container, by touch or keyboard, a vertical gesture over the table scrolls the page, and the document itself does not overflow horizontally
+
+#### Scenario: Table text is legible
+- **WHEN** the contrast of text and links is measured in each of the four row states
+- **THEN** it is at least 4.5:1
+
+### Requirement: Price table generation and publication
+An automated workflow SHALL read the published sheet, generate the page and publish it to GitHub Pages at least once a day, on every push to `main` and on manual request. The published sheet SHALL be the only source of the table's data. The workflow SHALL NOT commit to the repository.
+
+Before publishing, the generator SHALL verify that the sheet was retrieved, that its nine column headings match the expected names and order, that its update date is readable, that it contains at least 10 products, and that every product has all its columns and a shop, a name and a current price. If any check fails, the run SHALL end in error without publishing, leaving the last valid version online.
+
+The generator SHALL treat sheet content as untrusted text: it SHALL escape every value and SHALL NOT copy markup, styles or scripts from the published document. A missing or non-HTTPS link SHALL result in an unlinked product name. An unknown rating SHALL result in a white row and a warning in the run log.
+
+The published site SHALL contain only the generated `index.html` and an explicit list of public static assets.
+
+#### Scenario: Sheet changes reach the page
+- **WHEN** a product is added, removed or repriced in the sheet and the workflow then succeeds
+- **THEN** the live page shows the change without any edit to the repository
+
+#### Scenario: Sheet cannot be read
+- **WHEN** Google does not return the published sheet after the allowed retries
+- **THEN** the run fails, nothing is published, and the live page keeps the last valid table
+
+#### Scenario: Sheet structure is unexpected
+- **WHEN** a column is renamed, moved or removed, or fewer than 10 products are found
+- **THEN** the run fails with a message naming the failed check, and nothing is published
+
+#### Scenario: Markup in a cell is inert
+- **WHEN** a cell contains text such as `<script>alert(1)</script>`
+- **THEN** the page shows it as literal text and executes nothing
+
+#### Scenario: Pull requests do not publish
+- **WHEN** a pull request is opened or updated
+- **THEN** the generator's tests run against a fixed copy of the sheet and nothing is published
+
+#### Scenario: Internal files are not served
+- **WHEN** the contents of the published site are listed
+- **THEN** they include no `openspec/` files, generator code or tests
+
