@@ -26,7 +26,13 @@ Todas las filas siguen en el HTML servido y JavaScript solo las oculta. El núme
 
 La barra la escribe el generador, y Tailwind solo lee las clases de `index.html`.
 
+### 5. Recordar los filtros en el navegador
+
+Los filtros se guardan en `localStorage` (`price-filters`) al cambiarlos y se borran al quitarlos. No pasan por el aviso de cookies: los elige el visitante, no salen de su navegador y no sirven para medir. La política de cookies los menciona. Una tienda que ya no está en la hoja se ignora.
+
 ## Risks / Trade-offs
+
+- [Quien vuelve puede no recordar que dejó un filtro] → El recuento y «Quitar filtros» están a la vista desde la carga.
 
 - [La barra retrasa la tabla en móvil] → Se acepta a cambio de poder reducir las 42 tarjetas.
 - [Un producto sin familia ni % de proteína en el tracker sale en «Otros»] → Se corrige en su lista de productos.
