@@ -1,6 +1,6 @@
 # tracker-suplementos
 
-Landing page for the NutriChollos price tracker. `index.html` is the page and `tailwind.css` its generated utility classes; the only build step at deployment inserts the price table.
+Landing page for the NutriChollos price tracker. `index.html` is the page and `tailwind.css` its generated utility classes; the only build step at deployment inserts the price table and dates the sitemap.
 
 ## Deployment
 
@@ -8,7 +8,7 @@ The [Publish site](.github/workflows/publish.yml) workflow reads the published G
 
 GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
 
-Only `index.html` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
+Only `index.html`, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
 
 Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only after the visitor accepts the cookie banner.
 

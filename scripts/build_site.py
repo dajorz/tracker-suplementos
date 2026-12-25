@@ -16,7 +16,7 @@ import time
 import urllib.request
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from html import escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -30,12 +30,11 @@ SHEET_URL = (
     "/pubhtml?gid=0&single=true&widget=false&headers=false&chrome=false"
 )
 
-# Everything the site serves besides index.html. Files not listed here are not published.
+# Everything the site serves besides index.html and sitemap.xml, which are generated. Files not listed here are not published.
 STATIC_FILES = (
     "tailwind.css",
     "llms.txt",
     "robots.txt",
-    "sitemap.xml",
     "favicon-v1.png",
     "apple-touch-icon-v1.png",
     "og-image-v1.png",
@@ -97,6 +96,7 @@ class Cell:
 @dataclass(frozen=True)
 class PriceSheet:
     updated: str
+    updated_on: date
     products: list[list[Cell]]
 
 
@@ -181,7 +181,7 @@ def parse_sheet(html: str) -> PriceSheet:
     updated = title[0].text
     match = re.search(r"Última actualización: (\d{2}/\d{2}/\d{4} \d{1,2}:\d{2})", updated)
     try:
-        datetime.strptime(match[1] if match else "", "%d/%m/%Y %H:%M")
+        updated_on = datetime.strptime(match[1] if match else "", "%d/%m/%Y %H:%M").date()
     except ValueError:
         raise BuildError(f"The update date is missing or unreadable: {updated!r}") from None
 
@@ -199,7 +199,7 @@ def parse_sheet(html: str) -> PriceSheet:
             if not row[column].text:
                 raise BuildError(f"Product {number} has no value for {HEADINGS[column]!r}.")
 
-    return PriceSheet(updated, products)
+    return PriceSheet(updated, updated_on, products)
 
 
 def is_unavailable(row: list[Cell]) -> bool:
@@ -311,17 +311,26 @@ def insert_table(page: str, table: str) -> str:
     return f"{before}{START_MARKER}\n      {table}\n      {END_MARKER}{after}"
 
 
+def add_lastmod(sitemap: str, updated_on: date) -> str:
+    """Date the only URL in the sitemap with the day of the sheet's last update."""
+    if sitemap.count("</loc>") != 1 or "<lastmod>" in sitemap:
+        raise BuildError("sitemap.xml must contain exactly one URL and no lastmod.")
+    return sitemap.replace("</loc>", f"</loc>\n    <lastmod>{updated_on.isoformat()}</lastmod>")
+
+
 def build(sheet_html: str, output: Path, root: Path = ROOT) -> int:
     """Write the site to `output` and return the number of products."""
     sheet = parse_sheet(sheet_html)
     content = f"{render_filters(sheet.products)}\n      {render_table(sheet)}"
     page = insert_table((root / "index.html").read_text(encoding="utf-8"), content)
+    sitemap = add_lastmod((root / "sitemap.xml").read_text(encoding="utf-8"), sheet.updated_on)
     missing = [name for name in STATIC_FILES if not (root / name).is_file()]
     if missing:
         raise BuildError(f"Missing public files: {', '.join(missing)}")
 
     output.mkdir(parents=True, exist_ok=True)
     (output / "index.html").write_text(page, encoding="utf-8", newline="\n")
+    (output / "sitemap.xml").write_text(sitemap, encoding="utf-8", newline="\n")
     for name in STATIC_FILES:
         shutil.copyfile(root / name, output / name)
     return len(sheet.products)
