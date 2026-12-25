@@ -365,6 +365,19 @@ class ProductPageTests(unittest.TestCase):
         for url in re.findall(r'(?:href|src)="([^"]+)"', page):
             self.assertRegex(url, r"^(https://|\.\./\.\./|hsn-isolate-2kg\.png$)")
 
+    def test_shared_image_is_the_dated_chart(self):
+        page = self.render(ISOLATE)
+        tags = dict(re.findall(r'<meta property="(og:image[^"]*)" content="([^"]*)">', page))
+        self.assertEqual(
+            tags,
+            {
+                "og:image": "https://nutrichollos.es/producto/hsn-isolate-2kg/hsn-isolate-2kg.png?v=2026-12-25",
+                "og:image:width": "1200",
+                "og:image:height": "675",
+                "og:image:alt": "Gráfico del precio de 100% Whey Protein Isolate (2Kg) en HSN en los últimos 90 días",
+            },
+        )
+
     def test_metadata_has_no_changing_figures(self):
         head = self.render(ISOLATE).split("<style>")[0]
         self.assertNotIn("€", head)

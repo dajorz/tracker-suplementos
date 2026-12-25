@@ -590,6 +590,7 @@ def render_product_page(
         category_link = f' · <a href="../../{category.slug}/" class="{link_class}">Precio de la {name}</a>'
 
     width, height = page.chart_size
+    chart_alt = f"Gráfico del precio de {product} en {shop} en los últimos 90 días"
     blocks = {
         "product:name": product,
         "product:shop": shop,
@@ -605,8 +606,13 @@ def render_product_page(
         "product:shop_link": shop_link,
         "product:chart": (
             f'<a href="{page.slug}.png"><img src="{page.slug}.png" width="{width}" height="{height}" class="w-full h-auto"'
-            f' alt="Gráfico del precio de {product} en {shop} en los últimos 90 días"></a>'
+            f' alt="{chart_alt}"></a>'
         ),
+        # Apps cache shared images by URL: the date makes them fetch the new chart.
+        "product:social_image": f"{url}{page.slug}.png?v={sheet.updated_on.isoformat()}",
+        "product:chart_width": str(width),
+        "product:chart_height": str(height),
+        "product:chart_alt": chart_alt,
         "product:category_link": category_link,
     }
     return fill_template(template, home, blocks, PRODUCT_TEMPLATE)

@@ -38,6 +38,10 @@ Con menos datos el gráfico no dice nada y Google puede tratar la página como c
 
 Si la rama falta o su contenido no es válido, no se publica nada y queda en línea la última versión válida. Si un día no se suben gráficos nuevos, se usan los anteriores: la imagen lleva su fecha.
 
+### 7. El gráfico es también la imagen social
+
+Al compartir una página se ve su gráfico. Las aplicaciones guardan la imagen según su URL, así que esta lleva la fecha de la hoja (`?v=AAAA-MM-DD`). Un enlace ya compartido puede conservar un gráfico antiguo: la imagen lleva su fecha. Mide 1200×675 y algunas aplicaciones recortan los bordes superior e inferior, donde no hay precios.
+
 ## Riesgos
 
 - **Aviso con enlace a una página que aún no existe.** Los avisos salen a las 07:30 y la web se genera después. Un aviso solo enlaza a la página si el producto ya la tenía el día anterior; si no, a la portada.
@@ -47,7 +51,6 @@ Si la rama falta o su contenido no es válido, no se publica nada y queda en lí
 
 ## Fuera de alcance
 
-- Imagen social propia por producto.
 - Comparar varios productos en un gráfico.
 - Descarga de datos o API.
 - Cambiar los gráficos que ya se publican en X.
