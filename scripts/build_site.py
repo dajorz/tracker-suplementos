@@ -1,14 +1,16 @@
-"""Build the published site: insert the prices into index.html and the category pages as real HTML.
+"""Build the published site: insert the prices into index.html, the category pages and the product pages as real HTML.
 
 Usage:
-    python scripts/build_site.py [--output _site] [--source saved-pubhtml.html]
+    python scripts/build_site.py [--output _site] [--source saved-pubhtml.html] [--media product-media]
 
-The published Google Sheet is the only source of data. If anything about it looks
-wrong, the build fails before writing, so the last valid version stays online.
+The published Google Sheet is the only source of prices. The product-media branch says which products
+have a page and holds their charts. If anything about either looks wrong, the build fails before
+writing, so the last valid version stays online.
 Standard library only.
 """
 
 import argparse
+import json
 import re
 import shutil
 import sys
@@ -23,6 +25,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
+SITE_URL = "https://nutrichollos.es/"
+MEDIA_DIR = ROOT / "product-media"  # Checkout of the branch with the same name.
 
 SHEET_URL = (
     "https://docs.google.com/spreadsheets/d/e/"
@@ -30,7 +34,7 @@ SHEET_URL = (
     "/pubhtml?gid=0&single=true&widget=false&headers=false&chrome=false"
 )
 
-# Everything the site serves besides sitemap.xml and the HTML pages, which are generated. Files not listed here are not published.
+# Everything the site serves besides sitemap.xml, the HTML pages and the product charts. Files not listed here are not published.
 STATIC_FILES = (
     "tailwind.css",
     "llms.txt",
@@ -114,6 +118,9 @@ CATEGORIES = (
     ),
 )
 
+# Source of every product page, published as producto/<slug>/index.html.
+PRODUCT_TEMPLATE = "producto/index.html"
+
 MIN_PRODUCTS = 10  # Detects a truncated sheet without blocking normal additions and removals.
 FETCH_ATTEMPTS = 3
 FETCH_TIMEOUT_SECONDS = 30
@@ -135,6 +142,25 @@ class PriceSheet:
     updated: str
     updated_on: date
     products: list[list[Cell]]
+
+
+@dataclass(frozen=True)
+class ProductPage:
+    """An entry of products.json. `shop` and `product` are the exact texts of the sheet."""
+
+    slug: str
+    shop: str
+    product: str
+    chart: Path
+    chart_size: tuple[int, int]
+
+    @property
+    def path(self) -> str:
+        return f"producto/{self.slug}/"
+
+
+# Pages by the shop and product texts of their row.
+ProductPages = dict[tuple[str, str], ProductPage]
 
 
 class _SheetParser(HTMLParser):
@@ -239,6 +265,46 @@ def parse_sheet(html: str) -> PriceSheet:
     return PriceSheet(updated, updated_on, products)
 
 
+def png_size(path: Path) -> tuple[int, int]:
+    """Width and height of a PNG, checking that the file is complete."""
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR" or data[-8:-4] != b"IEND":
+        raise BuildError(f"{path.name} is not a valid PNG.")
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def load_product_pages(media: Path) -> ProductPages:
+    """Read products.json and check the chart of every product. The tracker decides who is listed."""
+    try:
+        entries = json.loads((media / "products.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        raise BuildError(f"Could not read products.json of the product-media branch: {error}") from None
+    if not isinstance(entries, list) or not entries:
+        raise BuildError("products.json must be a list with at least one product.")
+
+    pages: ProductPages = {}
+    slugs = set()
+    for entry in entries:
+        values = [entry.get(key) for key in ("slug", "shop", "product")] if isinstance(entry, dict) else []
+        if not values or not all(isinstance(value, str) and value for value in values):
+            raise BuildError(f"products.json has an entry without slug, shop or product: {entry!r}")
+        slug, shop, product = values
+        if not re.fullmatch(r"[a-z0-9-]+", slug):
+            raise BuildError(f"products.json has an invalid slug: {slug!r}")
+        if slug in slugs or (shop, product) in pages:
+            raise BuildError(f"products.json repeats a product: {slug!r}")
+        chart = media / f"{slug}.png"
+        if not chart.is_file():
+            raise BuildError(f"The chart of {product!r} is missing: {chart.name}")
+        slugs.add(slug)
+        pages[shop, product] = ProductPage(slug, shop, product, chart, png_size(chart))
+    return pages
+
+
+def product_key(row: list[Cell]) -> tuple[str, str]:
+    return row[SHOP].text, row[PRODUCT].text
+
+
 def is_unavailable(row: list[Cell]) -> bool:
     return row[AVAILABILITY].text.startswith("No disponible")
 
@@ -267,19 +333,26 @@ def product_type(row: list[Cell]) -> str:
 
 
 # The explicit ARIA roles keep the table semantics on narrow screens, where CSS lays rows out as cards.
-def render_product(row: list[Cell]) -> str:
+def render_product(row: list[Cell], pages: ProductPages | None = None, root_url: str = "") -> str:
+    """Render a table row. `root_url` is the relative URL from the page to the home page."""
     if row[TYPE].text not in PRODUCT_TYPES.values():
         print(f"::warning::Unknown type {row[TYPE].text!r} for {row[PRODUCT].text!r}; filtered as «Otros».")
     cells = []
     for column, cell in enumerate(row[:TYPE]):  # The type only feeds the filter.
         text = escape(cell.text)
-        if column != PRODUCT:
+        page = (pages or {}).get(product_key(row)) if column == RANGE else None
+        if page:
+            if cell.text in ("", NO_VALUE):  # The price has never changed.
+                text = "Ver gráfico"
+            label = f"{text}, histórico de {escape(page.product)}"
+            cells.append(f'<td role="cell"><a href="{root_url}{page.path}" aria-label="{label}">{text}</a></td>')
+        elif column != PRODUCT:
             empty = ' class="is-empty"' if cell.text in ("", NO_VALUE) else ""
             cells.append(f'<td role="cell"{empty}>{text}</td>')
-            continue
-        if cell.link:
-            text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
-        cells.append(f'<th scope="row" role="rowheader">{text}</th>')
+        else:
+            if cell.link:
+                text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
+            cells.append(f'<th scope="row" role="rowheader">{text}</th>')
     css_class = row_class(row)
     class_attribute = f' class="{css_class}"' if css_class else ""
     data = f'data-type="{product_type(row)}" data-shop="{escape(row[SHOP].text)}"'
@@ -320,7 +393,12 @@ def render_filters(products: list[list[Cell]]) -> str:
     )
 
 
-def render_table(sheet: PriceSheet, products: list[list[Cell]] | None = None) -> str:
+def render_table(
+    sheet: PriceSheet,
+    products: list[list[Cell]] | None = None,
+    pages: ProductPages | None = None,
+    root_url: str = "",
+) -> str:
     """Render `products` in the given order, or the whole sheet with the best deals first."""
     if products is None:
         # sorted() is stable, so products with the same rating keep the sheet's order.
@@ -333,7 +411,7 @@ def render_table(sheet: PriceSheet, products: list[list[Cell]] | None = None) ->
             f"          <caption><span>{escape(sheet.updated)}</span></caption>",
             f'          <thead role="rowgroup"><tr role="row">{headings}</tr></thead>',
             '          <tbody role="rowgroup">',
-            *(render_product(row) for row in products),
+            *(render_product(row, pages, root_url) for row in products),
             "          </tbody>",
             "        </table>",
             "      </div>",
@@ -395,7 +473,22 @@ def describe_price(row: list[Cell]) -> str:
     return f"{text}."
 
 
-def render_category(template: str, home: str, sheet: PriceSheet, category: Category) -> str:
+def fill_template(template: str, home: str, blocks: dict[str, str], path: str) -> str:
+    """Replace the comments of a page with `blocks` and the shared blocks of index.html."""
+    shared = dict(re.findall(r"<!-- (shared:\w+):start -->\s*(.*?)\s*<!-- \1:end -->", home, re.S))
+    blocks = {**blocks, **shared}
+
+    def fill(match):
+        if match[1] not in blocks:
+            raise BuildError(f"{path} uses an unknown block: {match[1]}")
+        return blocks[match[1]]
+
+    return re.sub(r"<!-- ((?:shared|category|product):\w+) -->", fill, template)
+
+
+def render_category(
+    template: str, home: str, sheet: PriceSheet, category: Category, pages: ProductPages | None = None
+) -> str:
     """Fill the comments of a category page with the blocks of index.html and the sheet's data."""
     products = category_products(sheet, category)
     # Already sorted, so the first product of any selection is its cheapest one.
@@ -420,18 +513,111 @@ def render_category(template: str, home: str, sheet: PriceSheet, category: Categ
     # Tailwind only sees the HTML pages: use here only classes that one of them already uses.
     blocks = {
         "category:summary": f'<p class="mt-1.5 max-w-4xl text-slate-700">{summary}</p>',
-        "category:table": render_table(sheet, products),
+        "category:table": render_table(sheet, products, pages, "../"),
         "category:groups": f'<ul class="mt-2">{groups}</ul>' if groups else "<p>Sin datos hoy.</p>",
     }
-    for name, content in re.findall(r"<!-- (shared:\w+):start -->\s*(.*?)\s*<!-- \1:end -->", home, re.S):
-        blocks[name] = content
+    return fill_template(template, home, blocks, f"{category.slug}/index.html")
 
-    def fill(match):
-        if match[1] not in blocks:
-            raise BuildError(f"{category.slug}/index.html uses an unknown block: {match[1]}")
-        return blocks[match[1]]
 
-    return re.sub(r"<!-- ((?:shared|category):\w+) -->", fill, template)
+def recorded_range(row: list[Cell]) -> tuple[str, str]:
+    """Recorded minimum and maximum, as the sheet writes them."""
+    match = re.fullmatch(r"([\d.,]+ €) \[[·●]+\] ([\d.,]+ €)", row[RANGE].text)
+    if match:
+        return match[1], match[2]
+    if row[RATING].text == "Sin cambios de precio":  # The sheet leaves the range empty: both are the current price.
+        return row[PRICE].text, row[PRICE].text
+    print(f"::warning::No recorded range for {row[PRODUCT].text!r}: {row[RANGE].text!r}")
+    return NO_VALUE, NO_VALUE
+
+
+def render_product_page(
+    template: str, home: str, sheet: PriceSheet, row: list[Cell], page: ProductPage
+) -> str:
+    """Fill the product template. Every figure comes from the product's row in the sheet."""
+    shop, product = escape(page.shop), escape(page.product)
+    category = next((category for category in CATEGORIES if category.product_type == product_type(row)), None)
+    url = f"{SITE_URL}{page.path}"
+
+    minimum, maximum = recorded_range(row)
+    if row[MINIMUM_DATE].text not in ("", NO_VALUE):
+        minimum += f" ({row[MINIMUM_DATE].text})"
+    figures = [
+        ("Último precio conocido" if is_unavailable(row) else "Precio actual", row[PRICE].text),
+        ("Precio por cantidad", row[UNIT_PRICE].text),
+        ("Valoración", row[RATING].text),
+        ("Mínimo registrado", minimum),
+        ("Máximo registrado", maximum),
+        ("Disponibilidad (fecha del dato)", row[AVAILABILITY].text),
+    ]
+
+    trail = [("NutriChollos", SITE_URL)]
+    if category:
+        trail.append((PRODUCT_TYPES[category.product_type], f"{SITE_URL}{category.slug}/"))
+    trail.append((page.product, url))
+    structured_data = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebPage",
+                "name": f"Precio de {page.product} en {page.shop}",
+                "url": url,
+                "inLanguage": "es-ES",
+                "isPartOf": {"@id": f"{SITE_URL}#website"},
+                "publisher": {"@id": f"{SITE_URL}#org"},
+            },
+            {
+                "@type": "BreadcrumbList",
+                "itemListElement": [
+                    {"@type": "ListItem", "position": position, "name": name, "item": item}
+                    for position, (name, item) in enumerate(trail, start=1)
+                ],
+            },
+        ],
+    }
+
+    # Tailwind only sees the HTML pages: use here only classes that one of them already uses.
+    link_class = "inline-block py-1 font-medium text-brand-navy underline underline-offset-2"
+    shop_link = ""
+    if row[PRODUCT].link:
+        shop_link = (
+            f'<a href="{escape(row[PRODUCT].link)}" target="_blank" rel="noopener noreferrer" class="mt-4 inline-block'
+            " rounded-full bg-brand-navy px-5 py-2.5 text-brand-lime font-medium hover:bg-brand-navy-hover"
+            f' transition-colors">Ver en {shop}<span class="sr-only"> (se abre en una ventana nueva)</span></a>'
+        )
+    category_link = ""
+    if category:
+        name = PRODUCT_TYPES[category.product_type].lower()
+        category_link = f' · <a href="../../{category.slug}/" class="{link_class}">Precio de la {name}</a>'
+
+    width, height = page.chart_size
+    blocks = {
+        "product:name": product,
+        "product:shop": shop,
+        "product:url": url,
+        # "<" is escaped so that no text can close the script element.
+        "product:structured_data": json.dumps(structured_data, ensure_ascii=False, indent=2).replace("<", "\\u003c"),
+        "product:updated": escape(sheet.updated),
+        "product:figures": "".join(
+            f"<div><dt>{label}</dt><dd>{escape(value)}</dd></div>"
+            for label, value in figures
+            if label != "Precio por cantidad" or value not in ("", NO_VALUE)
+        ),
+        "product:shop_link": shop_link,
+        "product:chart": (
+            f'<a href="{page.slug}.png"><img src="{page.slug}.png" width="{width}" height="{height}" class="w-full h-auto"'
+            f' alt="Gráfico del precio de {product} en {shop} en los últimos 90 días"></a>'
+        ),
+        "product:category_link": category_link,
+    }
+    return fill_template(template, home, blocks, PRODUCT_TEMPLATE)
+
+
+def add_urls(sitemap: str, urls: list[str]) -> str:
+    """Add the product pages, which only the build knows, to the ones listed in sitemap.xml."""
+    if sitemap.count("</urlset>") != 1:
+        raise BuildError("sitemap.xml must contain exactly one urlset.")
+    entries = "".join(f"  <url>\n    <loc>{escape(url)}</loc>\n  </url>\n" for url in urls)
+    return sitemap.replace("</urlset>", f"{entries}</urlset>")
 
 
 def add_lastmod(sitemap: str, updated_on: date) -> str:
@@ -441,27 +627,41 @@ def add_lastmod(sitemap: str, updated_on: date) -> str:
     return sitemap.replace("</loc>", f"</loc>\n    <lastmod>{updated_on.isoformat()}</lastmod>")
 
 
-def build(sheet_html: str, output: Path, root: Path = ROOT) -> int:
+def build(sheet_html: str, media: Path, output: Path, root: Path = ROOT) -> int:
     """Write the site to `output` and return the number of products."""
     sheet = parse_sheet(sheet_html)
-    content = f"{render_filters(sheet.products)}\n      {render_table(sheet)}"
+    rows = {product_key(row): row for row in sheet.products}
+    product_pages = {}
+    for key, page in load_product_pages(media).items():
+        if key in rows:
+            product_pages[key] = page
+        else:
+            print(f"::warning::{page.product!r} of {page.shop} has a chart but is not in the sheet; it has no page.")
+
+    content = f"{render_filters(sheet.products)}\n      {render_table(sheet, pages=product_pages)}"
     home = (root / "index.html").read_text(encoding="utf-8")
     pages = {"index.html": insert_table(home, content)}
     for category in CATEGORIES:
         path = f"{category.slug}/index.html"
-        pages[path] = render_category((root / path).read_text(encoding="utf-8"), home, sheet, category)
-    sitemap = add_lastmod((root / "sitemap.xml").read_text(encoding="utf-8"), sheet.updated_on)
+        pages[path] = render_category((root / path).read_text(encoding="utf-8"), home, sheet, category, product_pages)
+    template = (root / PRODUCT_TEMPLATE).read_text(encoding="utf-8")
+    for key, page in product_pages.items():
+        pages[f"{page.path}index.html"] = render_product_page(template, home, sheet, rows[key], page)
+    urls = [f"{SITE_URL}{page.path}" for page in product_pages.values()]
+    sitemap = add_lastmod(add_urls((root / "sitemap.xml").read_text(encoding="utf-8"), urls), sheet.updated_on)
     missing = [name for name in STATIC_FILES if not (root / name).is_file()]
     if missing:
         raise BuildError(f"Missing public files: {', '.join(missing)}")
 
     output.mkdir(parents=True, exist_ok=True)
     for path, page in pages.items():
-        (output / path).parent.mkdir(exist_ok=True)
+        (output / path).parent.mkdir(parents=True, exist_ok=True)
         (output / path).write_text(page, encoding="utf-8", newline="\n")
     (output / "sitemap.xml").write_text(sitemap, encoding="utf-8", newline="\n")
     for name in STATIC_FILES:
         shutil.copyfile(root / name, output / name)
+    for page in product_pages.values():
+        shutil.copyfile(page.chart, output / page.path / page.chart.name)
     return len(sheet.products)
 
 
@@ -469,10 +669,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Build the site with the current price table.")
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
     parser.add_argument("--source", type=Path, help="read a saved copy of the sheet instead of downloading it")
+    parser.add_argument("--media", type=Path, default=MEDIA_DIR, help="folder with the files of the product-media branch")
     arguments = parser.parse_args()
     try:
         html = arguments.source.read_text(encoding="utf-8") if arguments.source else fetch_sheet()
-        count = build(html, arguments.output)
+        count = build(html, arguments.media, arguments.output)
     except (BuildError, OSError) as error:
         print(f"::error::{error}")
         return 1

@@ -27,6 +27,11 @@ jobs:
           python-version: "3.13"
       - name: Run tests
         run: python -m unittest discover -s tests
+      # Written daily by the price tracker: products.json and one chart per product.
+      - uses: actions/checkout@v7
+        with:
+          ref: product-media
+          path: product-media
       - name: Build site from the published sheet
         run: python scripts/build_site.py --output _site
       - uses: actions/upload-pages-artifact@v5
