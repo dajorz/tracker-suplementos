@@ -10,4 +10,4 @@
 ## 2. Verificación
 
 - [x] 2.1 A 375 y 1280 px: sin desbordamiento horizontal de la página
-- [ ] 2.2 Tras publicar, comprobar que ambas URL responden y pedir su indexación en Search Console
+- [x] 2.2 Tras publicar, comprobar que ambas URL responden y pedir su indexación en Search Console
