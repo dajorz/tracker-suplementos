@@ -30,6 +30,8 @@ Rows are sorted by «Valoración», best deals first and unavailable products la
 
 The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
+Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops and types come from the sheet; its «Tipo» column feeds the filter and is not shown in the table. A product with an unknown type goes to «Otros» and the run shows a warning. Without JavaScript the filters are not shown and the table is complete.
+
 ### Local preview
 
 Requires Python 3.10 or later, with no packages to install:
@@ -46,7 +48,7 @@ Run the tests, which need no network, with `python -m unittest discover -s tests
 Nothing is published and the last valid version stays online with its update date. The run's log names the check that failed:
 
 - **Could not read the published sheet:** usually temporary. Run the workflow again and check that the sheet is still published to the web.
-- **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests.
+- **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests. Until the tracker publishes the ten columns in `HEADINGS`, the previous nine (`OLD_HEADINGS`) are also accepted, and the type is deduced from the €/100 g price and the name.
 - **Update date, number of products or missing values:** fix the sheet. If the sheet really has fewer than 10 products, change `MIN_PRODUCTS`.
 
 An unknown «Valoración» does not stop the run: the row is shown in white and the run shows a warning.

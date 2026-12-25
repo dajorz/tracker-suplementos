@@ -10,6 +10,7 @@ NutriChollos es un proyecto independiente mantenido por dajorz, ajeno a las tien
 - Categorías: creatina monohidrato (incluida Creapure®), whey concentrada, whey isolate, clear whey, caseína y proteína de soja aislada.
 - Mínimo registrado: el precio más bajo observado desde que se sigue cada producto.
 - €/100 g de proteína: el precio normalizado por el contenido proteico real, para comparar formatos distintos.
+- €/kg: la medida equivalente para la creatina en polvo, el precio dividido entre el peso neto. No es comparable con el €/100 g de proteína.
 
 ## Dónde consultar los precios
 
