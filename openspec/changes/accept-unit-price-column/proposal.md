@@ -6,8 +6,9 @@ La columna «€/100 g prot.» sale «—» en todas las creatinas, así que no 
 
 ## What Changes
 
-- El generador acepta en la quinta columna el encabezado actual y «Precio por cantidad», y muestra el que use la hoja.
+- El generador acepta el formato actual de la hoja y el nuevo, con «Precio por cantidad» y una décima columna «Tipo» que no se muestra (la usa `add-price-table-filters`).
 - En móvil, la etiqueta de ese dato sale del encabezado de la hoja en lugar de estar fija en el CSS.
+- El contenedor de la tabla se ensancha 80 px para que quepan las celdas nuevas.
 - La metodología y `llms.txt` explican el €/kg de la creatina en polvo.
 
 ## Capabilities
