@@ -79,6 +79,7 @@
 
   <!-- Generated from the classes in this file: regenerate it after changing them (see README). -->
   <link rel="stylesheet" href="tailwind.css">
+  <!-- shared:styles:start -->
   <style>
     .price-filters { margin-bottom: 0.75rem; font-size: 0.875rem; line-height: 1.25rem; color: #475569; }
     .price-filters-bar { display: flex; flex-wrap: wrap; column-gap: 1.5rem; border-bottom: 1px solid #cbd5e1; }
@@ -157,8 +158,10 @@
       .price-table td:nth-child(8)::before { content: "Mínimo: "; }
     }
   </style>
+  <!-- shared:styles:end -->
   <noscript><style>.price-filters { display: none; }</style></noscript>
 </head>
+<!-- scripts/build_site.py copies the blocks between shared:*:start and shared:*:end into creatina/ and proteina/. Keep relative URLs out of them. -->
 <body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
 
   <header class="w-full border-b border-slate-200 bg-white">
@@ -171,6 +174,7 @@
     </div>
   </header>
 
+  <!-- shared:telegram:start -->
   <aside aria-label="Canal de Telegram del tracker" class="w-full">
     <a id="telegram-cta-link"
        href="https://t.me/NutriChollos"
@@ -188,6 +192,7 @@
       </div>
     </a>
   </aside>
+  <!-- shared:telegram:end -->
 
   <main class="w-full pt-3 flex-1">
 
@@ -199,15 +204,23 @@
       </p>
       <!-- price-table:end -->
 
+      <p class="mt-3 text-sm text-slate-700">
+        Comparativas por precio:
+        <a href="creatina/" class="inline-block py-1 font-medium text-brand-navy underline underline-offset-2">precio de la creatina por kilo</a> ·
+        <a href="proteina/" class="inline-block py-1 font-medium text-brand-navy underline underline-offset-2">precio de la proteína por 100 g</a>
+      </p>
+
       <!-- Explains the .price-table row colours and the range format; update together with them. -->
       <div class="mt-3 max-w-4xl text-xs text-slate-700 leading-relaxed">
         <h2 class="font-semibold text-brand-navy">Cómo leer la tabla</h2>
+        <!-- shared:legend:start -->
         <ul class="mt-1.5 grid gap-x-6 gap-y-1 sm:grid-cols-2">
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-block w-8 h-4 shrink-0 ring-1 ring-slate-300" style="background-color: #93c47d;"></span>Verde oscuro: en su mínimo registrado</li>
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-block w-8 h-4 shrink-0 ring-1 ring-slate-300" style="background-color: #d9ead3;"></span>Verde claro: barato para su histórico</li>
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-block w-8 h-4 shrink-0 ring-1 ring-slate-300 bg-white"></span>Blanco: precio habitual, poco histórico o sin cambios</li>
           <li class="flex items-center gap-2"><span aria-hidden="true" class="inline-flex w-8 h-4 shrink-0 items-center justify-center ring-1 ring-slate-300 text-[10px] leading-none line-through" style="background-color: #f3f4f6; color: #595f69;">HSN</span>Tachado: no disponible en la tienda (último dato conocido)</li>
         </ul>
+        <!-- shared:legend:end -->
         <p class="mt-1.5">
           <strong class="font-semibold">Orden:</strong> primero los productos en su mínimo registrado, después los baratos para su
           histórico y al final los caros, los que están en su máximo y los no disponibles.
@@ -216,11 +229,13 @@
           <strong class="font-semibold">Solo chollos:</strong> deja a la vista las filas en verde, es decir, los productos
           disponibles en su mínimo registrado o baratos para su histórico.
         </p>
+        <!-- shared:range:start -->
         <p class="mt-1.5">
           <strong class="font-semibold">Rango de precios:</strong> <span class="whitespace-nowrap">mínimo [·●········] máximo</span> registrados para ese producto.
           El punto marca el precio actual: cuanto más a la izquierda, más cerca de su mínimo registrado. Se mide sobre su propio
           histórico, así que con poco histórico o un rango estrecho dice poco.
         </p>
+        <!-- shared:range:end -->
       </div>
     </section>
 
@@ -274,6 +289,7 @@
 
   </main>
 
+  <!-- shared:footer:start -->
   <footer class="w-full border-t border-slate-200 bg-white">
     <div class="max-w-4xl mx-auto w-full px-4 py-2 text-xs text-slate-500 space-y-1">
       <p>
@@ -335,6 +351,7 @@
       </div>
     </div>
   </div>
+  <!-- shared:footer:end -->
 
   <script>
     // Address split into fragments deliberately (anti-scraping) — do not merge into a literal string.
@@ -433,6 +450,7 @@
     })();
   </script>
 
+  <!-- shared:consent:start -->
   <script>
     // Consent-gated GA4 loader: gtag.js is injected only after the visitor accepts.
     (function consentGate() {
@@ -509,12 +527,14 @@
         gtag('event', 'join_telegram');
       });
 
-      agentWaitlistLink.addEventListener('click', function () {
+      // Only the home page has this link.
+      if (agentWaitlistLink) agentWaitlistLink.addEventListener('click', function () {
         if (!gtagLoaded) return;
         gtag('event', 'agent_waitlist_click');
       });
     })();
   </script>
+  <!-- shared:consent:end -->
 
 </body>
 </html>

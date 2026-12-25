@@ -223,7 +223,8 @@ class BuildTests(unittest.TestCase):
             output = Path(folder) / "site"
             build_site.build(FIXTURE, output)
             self.assertEqual(
-                {path.name for path in output.iterdir()}, {"index.html", "sitemap.xml", *build_site.STATIC_FILES}
+                {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
+                {"index.html", "creatina/index.html", "proteina/index.html", "sitemap.xml", *build_site.STATIC_FILES},
             )
             page = (output / "index.html").read_text(encoding="utf-8")
         self.assertIn("100% Whey Protein Isolate (2Kg)", page)
@@ -238,7 +239,7 @@ class BuildTests(unittest.TestCase):
             build_site.build(FIXTURE, Path(folder))
             urls = ElementTree.parse(Path(folder) / "sitemap.xml").getroot()
         namespace = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
-        self.assertEqual([url.findtext(f"{namespace}lastmod") for url in urls], ["2026-12-25"])
+        self.assertEqual([url.findtext(f"{namespace}lastmod") for url in urls], ["2026-12-25"] * 3)
 
     def test_writes_nothing_when_the_sheet_is_invalid(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -246,6 +247,85 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(BuildError):
                 build_site.build("<html></html>", output)
             self.assertFalse(output.exists())
+
+
+class CategoryTests(unittest.TestCase):
+    CREATINE, PROTEIN = build_site.CATEGORIES
+
+    def render(self, category, sheet_html=FIXTURE):
+        home = (build_site.ROOT / "index.html").read_text(encoding="utf-8")
+        template = (build_site.ROOT / category.slug / "index.html").read_text(encoding="utf-8")
+        return build_site.render_category(template, home, build_site.parse_sheet(sheet_html), category)
+
+    @staticmethod
+    def product(name, unit_price, availability="Disponible", type_="Creatina"):
+        values = ["HSN", name, "8,98 € [·●········] 12,98 €", "12,97 €", unit_price, "—",
+                  "Caro para su histórico", "29/11/2026", availability, type_]
+        return [build_site.Cell(value) for value in values]
+
+    def test_reads_the_unit_price(self):
+        cases = {"13,90 €/kg (1 kg)": 13.9, "1.013,90 €/kg (1 g)": 1013.9, "—": None, "3,92 €/100 g prot. (2 kg)": None}
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(build_site.unit_price(self.product("x", text), "€/kg"), expected)
+
+    def test_sorted_by_unit_price_with_unpriced_and_unavailable_last(self):
+        expected = [
+            self.product("a", "9,00 €/kg (1 kg)"),
+            self.product("b", "13,90 €/kg (1 kg)"),
+            self.product("c", "—"),
+            self.product("d", "5,00 €/kg (1 kg)", "No disponible (25/12/2026)"),
+        ]
+        rows = [*reversed(expected), self.product("e", "1,00 €/100 g prot. (1 kg)", type_="Proteína")]
+        sheet = build_site.PriceSheet("", None, rows)
+        self.assertEqual(build_site.category_products(sheet, self.CREATINE), expected)
+
+    def test_price_is_put_in_context(self):
+        self.assertEqual(
+            build_site.describe_price(self.product("a", "12,97 €/kg (1 kg)")),
+            "Cuesta 12,97 € (valoración: «caro para su histórico»); su mínimo registrado es 8,98 €, del 29/11/2026.",
+        )
+
+    def test_groups_come_from_the_name(self):
+        cases = {
+            "Creatina Excell Creapure (500g)": "Creapure®",
+            "Creatina MicronPure (300g)": "Monohidrato sin sello Creapure®",
+            "Creatina HCL": None,
+        }
+        for name, group in cases.items():
+            self.assertEqual(build_site.product_group(self.product(name, "—"), self.CREATINE), group)
+        cases = {"Evolate 2.0": "Whey", "Evocasein 2.0": "Caseína", "Proteína de Soja Aislada": "Vegetal"}
+        for name, group in cases.items():
+            self.assertEqual(build_site.product_group(self.product(name, "—"), self.PROTEIN), group)
+
+    def test_pages_are_complete_and_only_list_their_type(self):
+        for category in build_site.CATEGORIES:
+            with self.subTest(category=category.slug):
+                page = self.render(category)
+                self.assertNotRegex(page, r"<!-- (shared|category):")
+                self.assertEqual(set(re.findall(r'data-type="(\w+)"', page)), {category.product_type})
+                self.assertIn(category.summary, page)
+                self.assertIn("Actualizado el 25/12/2026.", page)
+                self.assertEqual(page.count("<h1"), 1)
+                self.assertIn('id="cookie-consent-banner"', page)
+                title = re.search(r"<title>(.*?)</title>", page)[1]
+                description = re.search(r'name="description" content="(.*?)"', page)[1]
+                self.assertLessEqual(len(title), 60)
+                self.assertLessEqual(len(description), 160)
+                # Pages live one level down, so every relative URL must go up.
+                for url in re.findall(r'(?:href|src)="([^"]+)"', page):
+                    self.assertRegex(url, r"^(https://|\.\./)")
+
+    def test_page_is_built_without_available_products(self):
+        html = FIXTURE.replace("Disponible (", "No disponible (")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            page = self.render(self.CREATINE, html)
+        self.assertIn("no hay ningún producto disponible", page)
+        self.assertIn("::warning::", output.getvalue())
+
+    def test_unknown_block_is_rejected(self):
+        with self.assertRaisesRegex(BuildError, "unknown block"):
+            build_site.render_category("<!-- shared:nope -->", "", build_site.parse_sheet(FIXTURE), self.CREATINE)
 
 
 class FetchTests(unittest.TestCase):

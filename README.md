@@ -1,6 +1,6 @@
 # tracker-suplementos
 
-Landing page for the NutriChollos price tracker. `index.html` is the page and `tailwind.css` its generated utility classes; the only build step at deployment inserts the price table and dates the sitemap.
+Landing page for the NutriChollos price tracker. `index.html` is the home page, `creatina/index.html` and `proteina/index.html` are the category pages, and `tailwind.css` holds their generated utility classes. The only build step at deployment inserts the prices and dates the sitemap.
 
 ## Deployment
 
@@ -8,13 +8,13 @@ The [Publish site](.github/workflows/publish.yml) workflow reads the published G
 
 GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
 
-Only `index.html`, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
+Only `index.html`, the category pages, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
 
 Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only after the visitor accepts the cookie banner.
 
 ## Styles
 
-`tailwind.css` contains only the Tailwind classes that `index.html` uses, and is committed. After adding a class to `index.html` or changing [tailwind.config.js](tailwind.config.js), regenerate it (requires Node.js):
+`tailwind.css` contains only the Tailwind classes that the pages use, and is committed. After adding a class to a page or changing [tailwind.config.js](tailwind.config.js), regenerate it (requires Node.js):
 
 ```
 npx --yes tailwindcss@3.4.19 --minify --no-autoprefixer --output tailwind.css
@@ -31,6 +31,12 @@ Rows are sorted by «Valoración», best deals first and unavailable products la
 The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
 Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops and types come from the sheet; its «Tipo» column feeds the filter and is not shown in the table. A product with an unknown type goes to «Otros» and the run shows a warning. The chosen filters are kept in the visitor's browser (`localStorage`, key `price-filters`) and applied on the next visit. Without JavaScript the filters are not shown and the table is complete.
+
+## Category pages
+
+`/creatina/` and `/proteina/` list one product type each, sorted by unit price. Products without a unit price go after the rest, and unavailable ones last. Their text lives in their own `index.html`; the script fills the `category:*` comments with the sheet's data and the `shared:*` ones with the blocks marked in `index.html` (styles, Telegram strip, legend, footer and cookie consent), so edit those only there.
+
+The opening sentence and the «la más barata de cada tipo» list are generated. The groups (whey, casein, plant-based, Creapure®…) come from the product name, with the patterns in `CATEGORIES`. When a new product's name matches none, it is still in the table, but add its pattern so that it can be highlighted.
 
 ### Local preview
 
