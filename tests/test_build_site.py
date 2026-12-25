@@ -86,14 +86,53 @@ class ShopUrlTests(unittest.TestCase):
 class RenderTests(unittest.TestCase):
     def test_row_states(self):
         cases = {
-            "100% Real Whey Isolate (1814g": '<tr class="is-minimum">',
-            "100% Whey Protein Isolate (2Kg)": '<tr class="is-cheap">',
-            "Creatina Monohidrato 1000mg (240": '<tr class="is-unavailable">',
-            "Impact Diet Whey": "<tr>",
+            "100% Real Whey Isolate (1814g": '<tr role="row" class="is-minimum">',
+            "100% Whey Protein Isolate (2Kg)": '<tr role="row" class="is-cheap">',
+            "Creatina Monohidrato 1000mg (240": '<tr role="row" class="is-unavailable">',
+            "Impact Diet Whey": '<tr role="row">',
         }
         for product, opening in cases.items():
             with self.subTest(product=product):
                 self.assertIn(opening, rendered_row(FIXTURE, product))
+
+    def test_best_deals_come_first(self):
+        def product(rating, availability="Disponible"):
+            row = [build_site.Cell("x")] * len(build_site.HEADINGS)
+            row[build_site.RATING] = build_site.Cell(rating)
+            row[build_site.AVAILABILITY] = build_site.Cell(availability)
+            return row
+
+        expected = [
+            product("En su mínimo registrado"),
+            product("Barato para su histórico"),
+            product("En su precio habitual"),
+            product("Sin cambios de precio"),
+            product("Sin histórico suficiente"),
+            product("Nueva valoración"),
+            product("Caro para su histórico"),
+            product("En su máximo registrado"),
+            product("En su mínimo registrado", "No disponible (25/12/2026)"),
+        ]
+        # The unknown rating ties with "Sin histórico suficiente", so only those two depend on input order.
+        shuffled = [expected[i] for i in (8, 7, 4, 1, 5, 6, 3, 0, 2)]
+        self.assertEqual(sorted(shuffled, key=build_site.deal_rank), expected)
+
+    def test_same_rating_keeps_sheet_order(self):
+        sheet = build_site.parse_sheet(FIXTURE)
+        table = build_site.render_table(sheet)
+        cheap = [
+            row[build_site.PRODUCT].text
+            for row in sheet.products
+            if build_site.row_class(row) == "is-cheap"
+        ]
+        self.assertGreater(len(cheap), 1)
+        positions = [table.index(f">{name}<") for name in cheap]
+        self.assertEqual(positions, sorted(positions))
+
+    def test_cells_without_data_are_marked(self):
+        row = rendered_row(FIXTURE, "Creatina Monohidrato 1000mg (240")
+        self.assertIn('<td role="cell" class="is-empty">—</td>', row)
+        self.assertIn('<td role="cell">14,53 €</td>', row)
 
     def test_unavailable_wins_over_minimum(self):
         html = FIXTURE.replace("Sin histórico suficiente", "En su mínimo registrado")
@@ -104,7 +143,7 @@ class RenderTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             row = rendered_row(html, "Impact Diet Whey")
-        self.assertIn("<tr>", row)
+        self.assertIn('<tr role="row">', row)
         self.assertIn("::warning::Unknown rating 'Nueva valoración'", output.getvalue())
 
     def test_cell_markup_is_escaped(self):
@@ -116,7 +155,7 @@ class RenderTests(unittest.TestCase):
     def test_product_without_valid_link_is_plain_text(self):
         html = FIXTURE.replace("q=https://www.hsnstore.com/marcas/raw-series/100-whey", "q=javascript:x")
         row = rendered_row(html, "100% Whey Protein Isolate (2Kg)")
-        self.assertIn('<th scope="row">100% Whey Protein Isolate (2Kg)</th>', row)
+        self.assertIn('<th scope="row" role="rowheader">100% Whey Protein Isolate (2Kg)</th>', row)
 
 
 class InsertTableTests(unittest.TestCase):

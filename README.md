@@ -16,6 +16,8 @@ Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only af
 
 The sheet is the only source of data. `scripts/build_site.py` replaces everything between the `price-table:start` and `price-table:end` comments in `index.html`. Adding, removing or repricing products needs no change here.
 
+Rows are sorted by «Valoración», best deals first and unavailable products last; the order is the one of `RATING_CLASSES` in the script. Products with the same rating keep the sheet's order. Below 768 px wide, CSS lays out each row as a card.
+
 The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
 ### Local preview
