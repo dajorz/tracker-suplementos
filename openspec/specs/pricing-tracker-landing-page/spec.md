@@ -371,7 +371,7 @@ The `<footer>` SHALL carry, in this order, the full price accuracy disclaimer, t
 - **THEN** the only controls present are the three official account links and the "Cookies" button, all styled as inline text rather than as button-like calls to action
 
 ### Requirement: Methodology and provenance section
-The page SHALL render a methodology section as the last section of `<main>`, positioned after the price table and after the product suggestion call to action. It SHALL be introduced by an `<h2>` and subdivided by `<h3>` headings, and SHALL explain, in prose aimed at a first-time reader of the table: which shops are tracked, which product categories are covered, what the price per 100 g of protein means and why it allows comparing different pack sizes, what the "mínimo registrado" figure is and how it differs from a struck-through list price, how often the data is refreshed, and who is behind the project.
+The page SHALL render a methodology section as the last section of `<main>`, positioned after the price table and after the product suggestion call to action. It SHALL be introduced by an `<h2>` and subdivided by `<h3>` headings, and SHALL explain, in prose aimed at a first-time reader of the table: which shops are tracked, which product categories are covered, what the price per 100 g of protein means and why it allows comparing different pack sizes, that €/kg is the equivalent measure for creatine powder and is not comparable with it, what the "mínimo registrado" figure is and how it differs from a struck-through list price, how often the data is refreshed, and who is behind the project.
 
 The section SHALL disclose the project's commercial relationship with the tracked shops as a statement of **present fact**, covering both this page and the Telegram channel this page links to, and SHALL NOT phrase that disclosure as a perpetual commitment. Where the two surfaces differ, the disclosure SHALL name the difference, since the page funnels visitors into the channel.
 
@@ -397,7 +397,7 @@ It SHALL NOT state any figure that changes over time, such as a product count, a
 
 #### Scenario: Comparison figures are explained
 - **WHEN** the methodology section is read
-- **THEN** it explains what the price per 100 g of protein normalises and why, and it explains that the recorded minimum is the lowest price observed since tracking began rather than a shop's reference price
+- **THEN** it explains what the price per 100 g of protein normalises and why, that creatine powder is compared by €/kg instead, and it explains that the recorded minimum is the lowest price observed since tracking began rather than a shop's reference price
 
 #### Scenario: Commercial relationship disclosed as present fact
 - **WHEN** the methodology section is read
@@ -572,11 +572,15 @@ When the generator's row colours or the range format change, the legend SHALL be
 ### Requirement: Price table in served HTML
 The served page SHALL contain the price table as a semantic HTML `<table>`, present in the initial HTML response without executing JavaScript. The page SHALL NOT embed the published sheet in an iframe and SHALL NOT request it from the visitor's browser.
 
-The table SHALL show every product of the published sheet's prices tab, in the sheet's order, with its nine columns: shop, product, price range, current price, price per 100 g of protein, weekly variation, rating, date of the minimum and availability. Its `<caption>` SHALL show the sheet's last update date and time. Column headings SHALL be `<th scope="col">` and each product name SHALL be a `<th scope="row">`. A product whose sheet entry has a valid HTTPS link SHALL link directly to that shop URL, without a Google redirect, opening in a new browsing context with `rel="noopener noreferrer"`.
+The table SHALL show every product of the published sheet's prices tab, with these nine columns: shop, product, price range, current price, unit price, weekly variation, rating, date of the minimum and availability. Its `<caption>` SHALL show the sheet's last update date and time. The sheet SHALL have a tenth and last column, "Tipo", which is not shown in the table. Any other set of headings SHALL stop the build. The unit price column SHALL be headed "Precio por cantidad", which is also the label of that value on narrow screens. Column headings SHALL be `<th scope="col">` and each product name SHALL be a `<th scope="row">`. A product whose sheet entry has a valid HTTPS link SHALL link directly to that shop URL, without a Google redirect, opening in a new browsing context with `rel="noopener noreferrer"`.
+
+Products SHALL be ordered by rating: "En su mínimo registrado", "Barato para su histórico", "En su precio habitual", "Sin cambios de precio", "Sin histórico suficiente", "Caro para su histórico" and "En su máximo registrado". Unavailable products SHALL come last whatever their rating, and an unknown rating SHALL rank with "Sin histórico suficiente". Products with the same rank SHALL keep the sheet's order. The legend SHALL explain this order.
 
 Each row SHALL take exactly one state, evaluated in this order: grey with struck-through text when the product is not available; dark green (`#93c47d`) when the rating is "En su mínimo registrado"; light green (`#d9ead3`) when the rating is "Barato para su histórico"; white otherwise. The rating text SHALL remain visible, so that meaning does not depend on colour alone.
 
-The table section SHALL use a centred container wider than the reading width of the header text, with content at most 1296 CSS pixels wide. When the table is wider than the available space, it SHALL scroll horizontally inside its own container, which SHALL be keyboard focusable and have an accessible name. The table SHALL NOT scroll vertically inside the page.
+The table section SHALL use a centred container wider than the reading width of the header text, with content at most 1376 CSS pixels wide. When the table is wider than the available space, it SHALL scroll horizontally inside its own container, which SHALL be keyboard focusable and have an accessible name. The table SHALL NOT scroll vertically inside the page.
+
+Below 768 CSS pixels wide, each product SHALL be laid out as a card using CSS only, with its name, current price and rating visible without horizontal scrolling. Cards SHALL keep every value of the product, except cells without data, and SHALL keep the table semantics for assistive technology.
 
 #### Scenario: Products are in the initial HTML
 - **WHEN** the live page is requested with a client that does not execute JavaScript
@@ -584,7 +588,11 @@ The table section SHALL use a centred container wider than the reading width of 
 
 #### Scenario: Table matches the sheet
 - **WHEN** the generated table is compared with the published sheet it was generated from
-- **THEN** both have the same products in the same order and the same text in all nine columns
+- **THEN** both have the same products and the same text in all nine columns
+
+#### Scenario: Best deals come first
+- **WHEN** the sheet contains a product at its recorded minimum, one at its usual price and one that is unavailable
+- **THEN** the page shows them in that order, wherever they are in the sheet
 
 #### Scenario: No request to Google Sheets
 - **WHEN** a visitor loads the page
@@ -608,11 +616,15 @@ The table section SHALL use a centred container wider than the reading width of 
 
 #### Scenario: Table is usable on mobile
 - **WHEN** the page is viewed at a 375px-wide viewport
-- **THEN** every column is reachable by scrolling horizontally inside the table's container, by touch or keyboard, a vertical gesture over the table scrolls the page, and the document itself does not overflow horizontally
+- **THEN** each product is a card whose name, price, rating and remaining values are visible without horizontal scrolling, and the document itself does not overflow horizontally
 
 #### Scenario: Table text is legible
 - **WHEN** the contrast of text and links is measured in each of the four row states
 - **THEN** it is at least 4.5:1
+
+#### Scenario: Unexpected format is rejected
+- **WHEN** the sheet lacks "Tipo" or its fifth heading is not "Precio por cantidad"
+- **THEN** the build fails and the last valid version stays online
 
 ### Requirement: Price table generation and publication
 An automated workflow SHALL read the published sheet, generate the page and publish it to GitHub Pages at least once a day, on every push to `main` and on manual request. The published sheet SHALL be the only source of the table's data. The workflow SHALL NOT commit to the repository.
