@@ -31,6 +31,7 @@ SHEET_URL = (
 
 # Everything the site serves besides index.html. Files not listed here are not published.
 STATIC_FILES = (
+    "tailwind.css",
     "llms.txt",
     "robots.txt",
     "sitemap.xml",
