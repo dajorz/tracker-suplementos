@@ -123,7 +123,7 @@
       .price-table td:nth-child(7) { grid-area: rating; font-weight: 700; }
       .price-table td:nth-child(8) { grid-area: minimum; }
       .price-table td:nth-child(9) { grid-area: availability; }
-      .price-table td:nth-child(5)::before { content: "€/100 g prot.: "; }
+      .price-table td:nth-child(5)::before { content: attr(data-label) ": "; }
       .price-table td:nth-child(6)::before { content: "Semana: "; }
       .price-table td:nth-child(8)::before { content: "Mínimo: "; }
     }
@@ -214,10 +214,11 @@
         whey concentrada, whey isolate, clear whey, caseína y proteína de soja aislada.
       </p>
 
-      <h3 class="mt-4 font-semibold text-slate-800">Qué es el €/100 g de proteína</h3>
+      <h3 class="mt-4 font-semibold text-slate-800">Qué es el precio por cantidad</h3>
       <p class="mt-1">
-        Lo que cuestan 100 g de proteína real en cada producto. Permite comparar botes con distinto tamaño y contenido
-        proteico.
+        En las proteínas es el €/100 g de proteína: lo que cuestan 100 g de proteína real. Permite comparar botes con
+        distinto tamaño y contenido proteico. En la creatina en polvo, la medida equivalente es el €/kg. Son unidades
+        distintas, así que no se comparan entre sí.
       </p>
 
       <h3 class="mt-4 font-semibold text-slate-800">Qué es el «mínimo registrado»</h3>

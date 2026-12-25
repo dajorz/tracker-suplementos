@@ -14,6 +14,12 @@ from build_site import BuildError  # noqa: E402
 
 FIXTURE = (Path(__file__).parent / "fixtures" / "pubhtml.html").read_text(encoding="utf-8")
 
+# The same sheet as the tracker will publish it: new heading, and the unit inside each cell.
+NEW_FIXTURE = (
+    FIXTURE.replace(">€/100 g prot.<", ">Precio por cantidad<")
+    .replace(">3,92 € (2 kg · 93 %)<", ">3,92 €/100 g prot. (2 kg · 93 %)<")
+)
+
 
 def rendered_row(sheet_html: str, product: str) -> str:
     table = build_site.render_table(build_site.parse_sheet(sheet_html))
@@ -55,6 +61,17 @@ class ParseSheetTests(unittest.TestCase):
 
     def test_rejects_renamed_heading(self):
         self.assert_rejected(FIXTURE.replace(">Precio actual<", ">Precio<"), "column headings")
+
+    def test_accepts_old_and_new_unit_cost_heading(self):
+        for html, heading in ((FIXTURE, "€/100 g prot."), (NEW_FIXTURE, "Precio por cantidad")):
+            with self.subTest(heading=heading):
+                sheet = build_site.parse_sheet(html)
+                self.assertEqual(sheet.headings[build_site.UNIT_COST], heading)
+                table = build_site.render_table(sheet)
+                self.assertIn(f'<th scope="col" role="columnheader">{heading}</th>', table)
+
+    def test_rejects_other_unit_cost_heading(self):
+        self.assert_rejected(FIXTURE.replace(">€/100 g prot.<", ">€/kg<"), "column headings")
 
     def test_rejects_missing_or_invalid_date(self):
         self.assert_rejected(FIXTURE.replace("Última actualización", "Nota"), "update date")
@@ -133,6 +150,17 @@ class RenderTests(unittest.TestCase):
         row = rendered_row(FIXTURE, "Creatina Monohidrato 1000mg (240")
         self.assertIn('<td role="cell" class="is-empty">—</td>', row)
         self.assertIn('<td role="cell">14,53 €</td>', row)
+
+    def test_unit_cost_label_follows_the_sheet_heading(self):
+        product = "100% Whey Protein Isolate (2Kg)"
+        self.assertIn(
+            '<td role="cell" data-label="€/100 g prot.">3,92 € (2 kg · 93 %)</td>',
+            rendered_row(FIXTURE, product),
+        )
+        self.assertIn(
+            '<td role="cell" data-label="Precio por cantidad">3,92 €/100 g prot. (2 kg · 93 %)</td>',
+            rendered_row(NEW_FIXTURE, product),
+        )
 
     def test_unavailable_wins_over_minimum(self):
         html = FIXTURE.replace("Sin histórico suficiente", "En su mínimo registrado")

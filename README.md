@@ -46,7 +46,7 @@ Run the tests, which need no network, with `python -m unittest discover -s tests
 Nothing is published and the last valid version stays online with its update date. The run's log names the check that failed:
 
 - **Could not read the published sheet:** usually temporary. Run the workflow again and check that the sheet is still published to the web.
-- **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests.
+- **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests. The fifth column is accepted as «Precio por cantidad» or, until the tracker publishes that name, «€/100 g prot.».
 - **Update date, number of products or missing values:** fix the sheet. If the sheet really has fewer than 10 products, change `MIN_PRODUCTS`.
 
 An unknown «Valoración» does not stop the run: the row is shown in white and the run shows a warning.

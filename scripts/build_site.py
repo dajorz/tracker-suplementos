@@ -48,13 +48,20 @@ HEADINGS = (
     "Producto",
     "Rango de precios",
     "Precio actual",
-    "€/100 g prot.",
+    "Precio por cantidad",
     "Variación semanal",
     "Valoración",
     "Fecha del mínimo",
     "Disponibilidad (fecha del dato)",
 )
-SHOP, PRODUCT, _, PRICE, _, _, RATING, _, AVAILABILITY = range(len(HEADINGS))
+SHOP, PRODUCT, _, PRICE, UNIT_COST, _, RATING, _, AVAILABILITY = range(len(HEADINGS))
+
+# The sheet's previous heading for UNIT_COST, accepted until the tracker publishes the new one.
+OLD_UNIT_COST_HEADING = "€/100 g prot."
+ACCEPTED_HEADINGS = (
+    HEADINGS,
+    tuple(OLD_UNIT_COST_HEADING if column == UNIT_COST else name for column, name in enumerate(HEADINGS)),
+)
 
 # CSS class per rating, listed in the order the page shows them: best deals first.
 # The colours live in index.html, next to the legend that explains them and this order.
@@ -91,6 +98,7 @@ class Cell:
 @dataclass(frozen=True)
 class PriceSheet:
     updated: str
+    headings: tuple[str, ...]
     products: list[list[Cell]]
 
 
@@ -180,7 +188,7 @@ def parse_sheet(html: str) -> PriceSheet:
         raise BuildError(f"The update date is missing or unreadable: {updated!r}") from None
 
     found = tuple(cell.text for cell in headings)
-    if found != HEADINGS:
+    if found not in ACCEPTED_HEADINGS:
         raise BuildError(f"Unexpected column headings: {found}")
 
     if len(products) < MIN_PRODUCTS:
@@ -193,7 +201,7 @@ def parse_sheet(html: str) -> PriceSheet:
             if not row[column].text:
                 raise BuildError(f"Product {number} has no value for {HEADINGS[column]!r}.")
 
-    return PriceSheet(updated, products)
+    return PriceSheet(updated, found, products)
 
 
 def is_unavailable(row: list[Cell]) -> bool:
@@ -219,13 +227,15 @@ def row_class(row: list[Cell]) -> str:
 
 
 # The explicit ARIA roles keep the table semantics on narrow screens, where CSS lays rows out as cards.
-def render_product(row: list[Cell]) -> str:
+def render_product(row: list[Cell], headings: tuple[str, ...]) -> str:
     cells = []
     for column, cell in enumerate(row):
         text = escape(cell.text)
         if column != PRODUCT:
             empty = ' class="is-empty"' if cell.text in ("", NO_VALUE) else ""
-            cells.append(f'<td role="cell"{empty}>{text}</td>')
+            # On narrow screens CSS shows this label, so it always matches the sheet's own heading.
+            label = f' data-label="{escape(headings[column])}"' if column == UNIT_COST else ""
+            cells.append(f'<td role="cell"{empty}{label}>{text}</td>')
             continue
         if cell.link:
             text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
@@ -236,7 +246,7 @@ def render_product(row: list[Cell]) -> str:
 
 
 def render_table(sheet: PriceSheet) -> str:
-    headings = "".join(f'<th scope="col" role="columnheader">{escape(heading)}</th>' for heading in HEADINGS)
+    headings = "".join(f'<th scope="col" role="columnheader">{escape(heading)}</th>' for heading in sheet.headings)
     return "\n".join(
         [
             '<div class="price-table-scroll" role="region" aria-label="Tabla de precios" tabindex="0">',
@@ -245,7 +255,7 @@ def render_table(sheet: PriceSheet) -> str:
             f'          <thead role="rowgroup"><tr role="row">{headings}</tr></thead>',
             '          <tbody role="rowgroup">',
             # sorted() is stable, so products with the same rating keep the sheet's order.
-            *(render_product(row) for row in sorted(sheet.products, key=deal_rank)),
+            *(render_product(row, sheet.headings) for row in sorted(sheet.products, key=deal_rank)),
             "          </tbody>",
             "        </table>",
             "      </div>",
