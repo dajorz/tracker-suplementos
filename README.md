@@ -30,6 +30,8 @@ Rows are sorted by «Valoración», best deals first and unavailable products la
 
 The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
+Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops come from the sheet. The sheet has no type column, so the script deduces it: protein if the product has a €/100 g price, creatine if its name says so, and «Otros» otherwise. Without JavaScript the filters are not shown and the table is complete.
+
 ### Local preview
 
 Requires Python 3.10 or later, with no packages to install:

@@ -1,0 +1,32 @@
+# Design
+
+## Goals / Non-Goals
+
+**Goals:** llegar a los productos que interesan con uno o dos toques, también en móvil y con teclado.
+
+**Non-Goals:** buscador, filtro por precio (comparar botes de distinto tamaño engaña), ordenación interactiva, guardar los filtros en la URL y medir su uso.
+
+## Decisions
+
+### 1. Tipo deducido al generar
+
+La hoja no tiene columna de tipo. Es proteína si tiene €/100 g de proteína; si no, creatina si lo dice el nombre; y «Otros» en el resto. La proteína va primero para que un batido con creatina añadida no cuente como creatina.
+
+### 2. Pestañas para el tipo, una línea para el resto
+
+El tipo es lo primero que se decide, así que va siempre a la vista como pestañas subrayadas. La tienda va en un desplegable y «Solo chollos» en una casilla. Una primera versión con tres filas de botones se descartó: ocupaba 192 px en móvil y pesaba más que la tabla.
+
+Son `radio`, `select` y `checkbox` nativos, así que el teclado y los lectores de pantalla funcionan sin código propio.
+
+### 3. Filtrar en el navegador
+
+Todas las filas siguen en el HTML servido y JavaScript solo las oculta. El número de cada tipo se recalcula con los demás filtros, para ver antes de tocar si quedará algo.
+
+### 4. Estilos en el bloque `<style>`
+
+La barra la escribe el generador, y Tailwind solo lee las clases de `index.html`.
+
+## Risks / Trade-offs
+
+- [La barra retrasa la tabla en móvil] → Se acepta a cambio de poder reducir las 42 tarjetas.
+- [Una proteína sin €/100 g en la hoja saldría en «Otros»] → Se corrige rellenando ese dato en la hoja.

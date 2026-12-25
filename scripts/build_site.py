@@ -14,6 +14,7 @@ import shutil
 import sys
 import time
 import urllib.request
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
@@ -54,7 +55,7 @@ HEADINGS = (
     "Fecha del mínimo",
     "Disponibilidad (fecha del dato)",
 )
-SHOP, PRODUCT, _, PRICE, _, _, RATING, _, AVAILABILITY = range(len(HEADINGS))
+SHOP, PRODUCT, _, PRICE, PROTEIN_PRICE, _, RATING, _, AVAILABILITY = range(len(HEADINGS))
 
 # CSS class per rating, listed in the order the page shows them: best deals first.
 # The colours live in index.html, next to the legend that explains them and this order.
@@ -71,6 +72,9 @@ RATING_ORDER = tuple(RATING_CLASSES)
 UNKNOWN_RATING_RANK = RATING_ORDER.index("Sin histórico suficiente")
 
 NO_VALUE = "—"  # What the sheet shows in a cell without data.
+
+# Filter options: the row's data-type value and the text of its button, in the order shown.
+PRODUCT_TYPES = {"protein": "Proteína", "creatine": "Creatina", "other": "Otros"}
 
 MIN_PRODUCTS = 10  # Detects a truncated sheet without blocking normal additions and removals.
 FETCH_ATTEMPTS = 3
@@ -218,6 +222,13 @@ def row_class(row: list[Cell]) -> str:
     return RATING_CLASSES.get(rating, "")
 
 
+def product_type(row: list[Cell]) -> str:
+    """Key of PRODUCT_TYPES. The sheet has no type column, so it is deduced from the other ones."""
+    if row[PROTEIN_PRICE].text not in ("", NO_VALUE):
+        return "protein"
+    return "creatine" if "creatin" in row[PRODUCT].text.casefold() else "other"
+
+
 # The explicit ARIA roles keep the table semantics on narrow screens, where CSS lays rows out as cards.
 def render_product(row: list[Cell]) -> str:
     cells = []
@@ -231,8 +242,43 @@ def render_product(row: list[Cell]) -> str:
             text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
         cells.append(f'<th scope="row" role="rowheader">{text}</th>')
     css_class = row_class(row)
-    opening = f'<tr role="row" class="{css_class}">' if css_class else '<tr role="row">'
-    return f"            {opening}{''.join(cells)}</tr>"
+    class_attribute = f' class="{css_class}"' if css_class else ""
+    data = f'data-type="{product_type(row)}" data-shop="{escape(row[SHOP].text)}"'
+    return f'            <tr role="row"{class_attribute} {data}>{"".join(cells)}</tr>'
+
+
+def render_filters(products: list[list[Cell]]) -> str:
+    """Render the filter bar. The script in index.html applies it and updates the counts."""
+    counts = Counter(product_type(row) for row in products)
+    types = [("", "Todos", len(products))]
+    types += [(key, label, counts[key]) for key, label in PRODUCT_TYPES.items()]
+    tabs = "".join(
+        f'<label class="price-tab"><input type="radio" name="filter-type" value="{value}"'
+        f'{"" if value else " checked"}><span>{label} <b>{count}</b></span></label>'
+        for value, label, count in types
+    )
+    shops = "".join(
+        f'<option value="{escape(shop)}">{escape(shop)}</option>'
+        for shop in dict.fromkeys(row[SHOP].text for row in products)
+    )
+    return "\n".join(
+        [
+            '<form id="price-filters" class="price-filters" aria-label="Filtrar la tabla de precios">',
+            '        <div class="price-filters-bar">',
+            f'          <div class="price-tabs" role="radiogroup" aria-label="Tipo de producto">{tabs}</div>',
+            '          <div class="price-filters-extra">',
+            '            <select name="filter-shop" aria-label="Tienda">'
+            f'<option value="">Todas las tiendas</option>{shops}</select>',
+            '            <label class="price-toggle"><input type="checkbox" name="filter-deals">Solo chollos</label>',
+            "          </div>",
+            "        </div>",
+            '        <div class="price-filters-result">',
+            '          <p id="price-filters-status" role="status"></p>',
+            '          <button type="reset" id="price-filters-clear" hidden>Quitar filtros</button>',
+            "        </div>",
+            "      </form>",
+        ]
+    )
 
 
 def render_table(sheet: PriceSheet) -> str:
@@ -266,7 +312,8 @@ def insert_table(page: str, table: str) -> str:
 def build(sheet_html: str, output: Path, root: Path = ROOT) -> int:
     """Write the site to `output` and return the number of products."""
     sheet = parse_sheet(sheet_html)
-    page = insert_table((root / "index.html").read_text(encoding="utf-8"), render_table(sheet))
+    content = f"{render_filters(sheet.products)}\n      {render_table(sheet)}"
+    page = insert_table((root / "index.html").read_text(encoding="utf-8"), content)
     missing = [name for name in STATIC_FILES if not (root / name).is_file()]
     if missing:
         raise BuildError(f"Missing public files: {', '.join(missing)}")

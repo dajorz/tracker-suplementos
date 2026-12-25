@@ -86,10 +86,10 @@ class ShopUrlTests(unittest.TestCase):
 class RenderTests(unittest.TestCase):
     def test_row_states(self):
         cases = {
-            "100% Real Whey Isolate (1814g": '<tr role="row" class="is-minimum">',
-            "100% Whey Protein Isolate (2Kg)": '<tr role="row" class="is-cheap">',
-            "Creatina Monohidrato 1000mg (240": '<tr role="row" class="is-unavailable">',
-            "Impact Diet Whey": '<tr role="row">',
+            "100% Real Whey Isolate (1814g": '<tr role="row" class="is-minimum" data-',
+            "100% Whey Protein Isolate (2Kg)": '<tr role="row" class="is-cheap" data-',
+            "Creatina Monohidrato 1000mg (240": '<tr role="row" class="is-unavailable" data-',
+            "Impact Diet Whey": '<tr role="row" data-',
         }
         for product, opening in cases.items():
             with self.subTest(product=product):
@@ -143,7 +143,7 @@ class RenderTests(unittest.TestCase):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             row = rendered_row(html, "Impact Diet Whey")
-        self.assertIn('<tr role="row">', row)
+        self.assertIn('<tr role="row" data-', row)
         self.assertIn("::warning::Unknown rating 'Nueva valoración'", output.getvalue())
 
     def test_cell_markup_is_escaped(self):
@@ -156,6 +156,40 @@ class RenderTests(unittest.TestCase):
         html = FIXTURE.replace("q=https://www.hsnstore.com/marcas/raw-series/100-whey", "q=javascript:x")
         row = rendered_row(html, "100% Whey Protein Isolate (2Kg)")
         self.assertIn('<th scope="row" role="rowheader">100% Whey Protein Isolate (2Kg)</th>', row)
+
+
+class FilterTests(unittest.TestCase):
+    def test_product_type(self):
+        cases = [
+            ("Whey con creatina", "3,92 € (2 kg · 93 %)", "protein"),
+            ("Creatina Creapure (500g)", "—", "creatine"),
+            ("THE Creatine Creapure", "", "creatine"),
+            ("Vitamina D3", "—", "other"),
+        ]
+        for name, protein_price, expected in cases:
+            row = [build_site.Cell("x")] * len(build_site.HEADINGS)
+            row[build_site.PRODUCT] = build_site.Cell(name)
+            row[build_site.PROTEIN_PRICE] = build_site.Cell(protein_price)
+            with self.subTest(name=name):
+                self.assertEqual(build_site.product_type(row), expected)
+
+    def test_options_match_the_rows(self):
+        sheet = build_site.parse_sheet(FIXTURE)
+        filters, table = build_site.render_filters(sheet.products), build_site.render_table(sheet)
+        for key, label in build_site.PRODUCT_TYPES.items():
+            with self.subTest(type=key):
+                count = table.count(f'data-type="{key}"')
+                self.assertIn(f"{label} <b>{count}</b>", filters)
+        shops = re.findall(r'<option value="([^"]+)"', filters)
+        self.assertEqual(len(shops), len(set(shops)))
+        self.assertEqual(set(shops), set(re.findall(r'data-shop="([^"]+)"', table)))
+
+    def test_shop_name_is_escaped(self):
+        row = [build_site.Cell('A"<b>')] * len(build_site.HEADINGS)
+        row[build_site.RATING] = build_site.Cell("Sin cambios de precio")
+        for html in (build_site.render_filters([row]), build_site.render_product(row)):
+            self.assertIn('"A&quot;&lt;b&gt;"', html)
+            self.assertNotIn('A"<b>', html)
 
 
 class InsertTableTests(unittest.TestCase):
@@ -182,6 +216,7 @@ class BuildTests(unittest.TestCase):
             )
             page = (output / "index.html").read_text(encoding="utf-8")
         self.assertIn("100% Whey Protein Isolate (2Kg)", page)
+        self.assertIn('<form id="price-filters"', page)
         self.assertNotIn("<iframe", page)
         self.assertNotIn("docs.google.com", page)
         self.assertIn('<link rel="stylesheet" href="tailwind.css">', page)
