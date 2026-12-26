@@ -1,7 +1,7 @@
 """Build the published site: insert the prices into index.html, the category pages and the product pages as real HTML.
 
 Usage:
-    python scripts/build_site.py [--output _site] [--source saved-pubhtml.html] [--media product-media]
+    python scripts/build_site.py [--output _site] [--source saved-pubhtml.html | --sheet-date YYYY-MM-DD] [--media product-media]
 
 The published Google Sheet is the only source of prices. The product-media branch says which products
 have a page and holds their charts. If anything about either looks wrong, the build fails before
@@ -125,6 +125,9 @@ MIN_PRODUCTS = 10  # Detects a truncated sheet without blocking normal additions
 FETCH_ATTEMPTS = 3
 FETCH_TIMEOUT_SECONDS = 30
 RETRY_DELAY_SECONDS = 10
+# Google can serve the previous copy for some minutes after the tracker updates the sheet.
+SHEET_WAIT_SECONDS = 8 * 60
+SHEET_POLL_SECONDS = 30
 
 
 class BuildError(Exception):
@@ -229,6 +232,20 @@ def fetch_sheet(url: str = SHEET_URL) -> str:
         except (OSError, ValueError, BuildError) as caught:
             error = caught
     raise BuildError(f"Could not read the published sheet after {FETCH_ATTEMPTS} attempts: {error}")
+
+
+def wait_for_sheet(expected: date) -> str:
+    """Download the sheet until its update date is the expected one or later."""
+    deadline = time.monotonic() + SHEET_WAIT_SECONDS
+    while True:
+        html = fetch_sheet()
+        updated_on = parse_sheet(html).updated_on
+        if updated_on >= expected:
+            return html
+        if time.monotonic() + SHEET_POLL_SECONDS > deadline:
+            raise BuildError(f"The published sheet is still from {updated_on}; expected {expected}.")
+        print(f"The published sheet is from {updated_on}; waiting for {expected}.", flush=True)
+        time.sleep(SHEET_POLL_SECONDS)
 
 
 def parse_sheet(html: str) -> PriceSheet:
@@ -674,11 +691,18 @@ def build(sheet_html: str, media: Path, output: Path, root: Path = ROOT) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Build the site with the current price table.")
     parser.add_argument("--output", type=Path, default=ROOT / "_site")
-    parser.add_argument("--source", type=Path, help="read a saved copy of the sheet instead of downloading it")
+    origin = parser.add_mutually_exclusive_group()
+    origin.add_argument("--source", type=Path, help="read a saved copy of the sheet instead of downloading it")
+    origin.add_argument("--sheet-date", type=date.fromisoformat, help="wait until the sheet is from this date or later")
     parser.add_argument("--media", type=Path, default=MEDIA_DIR, help="folder with the files of the product-media branch")
     arguments = parser.parse_args()
     try:
-        html = arguments.source.read_text(encoding="utf-8") if arguments.source else fetch_sheet()
+        if arguments.source:
+            html = arguments.source.read_text(encoding="utf-8")
+        elif arguments.sheet_date:
+            html = wait_for_sheet(arguments.sheet_date)
+        else:
+            html = fetch_sheet()
         count = build(html, arguments.media, arguments.output)
     except (BuildError, OSError) as error:
         print(f"::error::{error}")

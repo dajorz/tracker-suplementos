@@ -4,7 +4,7 @@ Landing page for the NutriChollos price tracker. `index.html` is the home page, 
 
 ## Deployment
 
-The [Publish site](.github/workflows/publish.yml) workflow reads the published Google Sheet and the `product-media` branch, builds the site and deploys it to GitHub Pages. It runs three times a day, on every push to `main`, and on demand from **Actions → Publish site → Run workflow**. It never commits to the repository.
+The [Publish site](.github/workflows/publish.yml) workflow reads the published Google Sheet and the `product-media` branch, builds the site and deploys it to GitHub Pages. The price tracker starts it every morning, after updating the sheet: its push to `product-media` includes a small workflow that starts this one with the date of the sheet to wait for. It also runs three times a day as a backup, because GitHub can delay or skip scheduled runs, on every push to `main`, and on demand from **Actions → Publish site → Run workflow**. It never commits to the repository.
 
 GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
 
@@ -42,7 +42,7 @@ The opening sentence and the «la más barata de cada tipo» list are generated.
 
 `/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days, which is also the image shown when the page is shared. In every table, «Rango de precios» links to it.
 
-The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`) and one `<slug>.png` per product. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
+The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`), one `<slug>.png` per product and the workflow that starts the deployment. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
 
 The daily price series is private. Only its image is published: never add it to the pages, the sheet or this repository.
 
@@ -66,6 +66,7 @@ Run the tests, which need no network, with `python -m unittest discover -s tests
 Nothing is published and the last valid version stays online with its update date. The run's log names the check that failed:
 
 - **Could not read the published sheet:** usually temporary. Run the workflow again and check that the sheet is still published to the web.
+- **The published sheet is still from…:** the tracker did not update the sheet that day, or Google took more than 8 minutes to serve it. Check the sheet and run the workflow again.
 - **Unexpected column headings:** a column was renamed, moved, added or removed. Undo it in the sheet, or update `HEADINGS` in the script and the tests.
 - **Update date, number of products or missing values:** fix the sheet. If the sheet really has fewer than 10 products, change `MIN_PRODUCTS`.
 - **products.json, a slug or a chart:** the `product-media` branch is missing or damaged. Repeat the tracker's push, then run the workflow again.

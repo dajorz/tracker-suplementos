@@ -2,11 +2,16 @@ name: Publish site
 
 on:
   schedule:
-    # UTC. The first run follows the sheet's morning update (about 07:30 in Madrid) all year round.
+    # Backup, in UTC: GitHub can delay or skip these runs. The daily push to product-media starts this
+    # workflow (workflow_dispatch) right after the sheet's morning update, about 07:30 in Madrid.
     - cron: "17 7,11,17 * * *"
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      sheet_date:
+        description: Wait until the sheet is from this date (YYYY-MM-DD). Empty publishes the current one.
+        required: false
 
 permissions:
   contents: read
@@ -19,7 +24,7 @@ jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -33,7 +38,9 @@ jobs:
           ref: product-media
           path: product-media
       - name: Build site from the published sheet
-        run: python scripts/build_site.py --output _site
+        env:
+          SHEET_DATE: ${{ inputs.sheet_date }}
+        run: python scripts/build_site.py --output _site ${SHEET_DATE:+"--sheet-date=$SHEET_DATE"}
       - uses: actions/upload-pages-artifact@v5
         with:
           path: _site

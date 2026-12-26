@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest import mock
 from xml.etree import ElementTree
@@ -506,6 +507,51 @@ class FetchTests(unittest.TestCase):
              self.assertRaisesRegex(BuildError, "3 attempts: offline"):
             build_site.fetch_sheet()
         self.assertEqual(urlopen.call_count, build_site.FETCH_ATTEMPTS)
+
+
+class WaitForSheetTests(unittest.TestCase):
+    TODAY = date(2026, 12, 26)
+
+    @staticmethod
+    def sheet(day: str) -> str:
+        html, count = re.subn(r"(Última actualización: )\d{2}/\d{2}/\d{4}", rf"\g<1>{day}", FIXTURE)
+        assert count == 1
+        return html
+
+    def wait(self, *copies):
+        """Run with a fake clock that only advances while sleeping."""
+        clock = [0]
+        sleep = mock.Mock(side_effect=lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+        last = copies[-1]
+        served = iter(copies)
+        with mock.patch("build_site.time.sleep", sleep), \
+             mock.patch("build_site.time.monotonic", lambda: clock[0]), \
+             mock.patch("build_site.fetch_sheet", side_effect=lambda: next(served, last)), \
+             contextlib.redirect_stdout(io.StringIO()):
+            try:
+                return build_site.wait_for_sheet(self.TODAY), clock[0]
+            except BuildError as error:
+                return error, clock[0]
+
+    def test_current_or_newer_sheet_is_used_at_once(self):
+        for day in ("26/12/2026", "27/12/2026"):
+            self.assertEqual(self.wait(self.sheet(day)), (self.sheet(day), 0))
+
+    def test_waits_while_google_serves_the_previous_copy(self):
+        old, new = self.sheet("25/12/2026"), self.sheet("26/12/2026")
+        self.assertEqual(self.wait(old, old, new), (new, 2 * build_site.SHEET_POLL_SECONDS))
+
+    def test_gives_up_with_both_dates(self):
+        error, waited = self.wait(self.sheet("25/12/2026"))
+        self.assertRegex(str(error), "2026-12-25; expected 2026-12-26")
+        self.assertEqual(waited, build_site.SHEET_WAIT_SECONDS)
+
+    def test_invalid_date_is_rejected(self):
+        with mock.patch("sys.argv", ["build_site.py", "--sheet-date", "26/12/2026"]), \
+             mock.patch("build_site.fetch_sheet") as fetch, \
+             contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            build_site.main()
+        fetch.assert_not_called()
 
 
 if __name__ == "__main__":
