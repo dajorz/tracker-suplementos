@@ -17,7 +17,7 @@
 
 ## 3. Avisos (repo `openclaw`)
 
-- [ ] 3.1 Enlazar cada aviso a la página de su producto cuando las páginas ya estén publicadas
+- [x] 3.1 Enlazar cada aviso a la página de su producto cuando las páginas ya estén publicadas
 
 ## 4. Verificación
 
