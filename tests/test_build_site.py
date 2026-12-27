@@ -429,6 +429,61 @@ class ProductPageTests(unittest.TestCase):
         self.assertNotIn("</script><b>", page)
         self.assertIn("&lt;/script&gt;&lt;b&gt;", page)
 
+    def test_summary_compares_the_price_with_its_history(self):
+        def row(price, range_="50,00 € [·····●····] 100,00 €", rating="En su precio habitual"):
+            values = ["HSN", "x", range_, price, "—", "—", rating, "29/11/2026", "Disponible", "Otros"]
+            return [build_site.Cell(value) for value in values]
+
+        cases = [
+            (row("75,00 €"), "Está un 50 % por encima de su mínimo registrado (50,00 €, del 29/11/2026)"
+                             " y un 25 % por debajo de su máximo (100,00 €)."),
+            (row("50,00 €"), "Es su mínimo registrado, un 50 % por debajo de su máximo (100,00 €)."),
+            (row("100,00 €"), "Está un 100 % por encima de su mínimo registrado (50,00 €, del 29/11/2026)"
+                              " y en su máximo registrado."),
+            (row("50,10 €"), "Está menos de un 1 % por encima de su mínimo registrado (50,00 €, del 29/11/2026)"
+                             " y un 50 % por debajo de su máximo (100,00 €)."),
+            (row("75,00 €", "—", "Sin cambios de precio"), "No hemos registrado ningún cambio de precio."),
+        ]
+        for product, expected in cases:
+            with self.subTest(price=product[build_site.PRICE].text):
+                self.assertEqual(build_site.describe_history(product), expected)
+
+    def test_summary_ranks_by_unit_price_and_links_the_cheapest_of_its_group(self):
+        def row(name, unit, availability="Disponible"):
+            values = ["HSN", name, "—", "9,00 €", unit, "—", "—", "—", availability, "Creatina"]
+            return [build_site.Cell(value) for value in values]
+
+        rows = [
+            row("Creatina Monohidrato A", "10,00 €/kg (1 kg)"),
+            row("Creatina Creapure B", "20,00 €/kg (1 kg)"),
+            row("Creatina Creapure C", "30,00 €/kg (1 kg)"),
+            row("Creatina Creapure D", "5,00 €/kg (1 kg)", "No disponible"),
+        ]
+        sheet = build_site.PriceSheet("", None, rows)
+        creatine = build_site.CATEGORIES[0]
+        pages = {("HSN", "Creatina Creapure B"): self.page({**ISOLATE, "slug": "b"})}
+        texts = [build_site.describe_rank(sheet, product, creatine, pages) for product in rows]
+        self.assertIn("es la más barata de las 3 creatinas", texts[0])
+        self.assertIn("puesto 2 de las 3 creatinas", texts[1])
+        self.assertIn("ninguna sale más barata", texts[1])
+        self.assertIn('(Creapure®) es <a href="../../producto/b/"', texts[2])
+        self.assertIn("a 20,00 €/kg.", texts[2])
+        self.assertEqual(texts[3], "")
+
+    def test_related_products_are_available_neighbours_with_a_page(self):
+        def row(name, availability="Disponible"):
+            values = ["HSN", name, "—", "9,00 €", "—", "—", "—", "—", availability, "Otros"]
+            return [build_site.Cell(value) for value in values]
+
+        rows = [row(name) for name in "abcdefgh"] + [row("gone", "No disponible"), row("nopage")]
+        sheet = build_site.PriceSheet("", None, rows)
+        pages = {("HSN", name): self.page({**ISOLATE, "slug": name}) for name in [*"abcdefgh", "gone"]}
+        for index, expected in ((0, "bcdef"), (4, "cdfgh"), (7, "cdefg")):
+            with self.subTest(index=index):
+                html = build_site.render_related(sheet, rows[index], None, pages)
+                self.assertEqual("".join(re.findall(r'producto/(\w+)/"', html)), expected)
+        self.assertEqual(build_site.render_related(sheet, rows[0], None, {}), "")
+
     def test_only_the_range_of_products_with_a_page_links_to_it(self):
         sheet = build_site.parse_sheet(FIXTURE)
         pages = {(entry["shop"], entry["product"]): self.page(entry) for entry in (ISOLATE, DIET_WHEY)}

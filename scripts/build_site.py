@@ -91,6 +91,7 @@ class Category:
     product_type: str  # Key of PRODUCT_TYPES.
     unit: str  # As the sheet writes it.
     unit_label: str
+    noun: str  # Singular; the plural adds an "s". Feminine in both categories.
     # Name and pattern of the groups compared in the page. The sheet has no such column, so they come
     # from the product name: the first match wins, and a product without one is only in the table.
     groups: tuple[tuple[str, str], ...]
@@ -104,6 +105,7 @@ CATEGORIES = (
         product_type="creatine",
         unit="€/kg",
         unit_label="€/kg",
+        noun="creatina",
         groups=(("Creapure®", "creapure"), ("Monohidrato sin sello Creapure®", "monohidrato|micron")),
         summary="La creatina más barata hoy por kilo es",
     ),
@@ -112,6 +114,7 @@ CATEGORIES = (
         product_type="protein",
         unit="€/100 g prot.",
         unit_label="€/100 g de proteína",
+        noun="proteína",
         groups=(("Vegetal", "soja|guisante|vegan|vegetal"), ("Caseína", "case[ií]n"), ("Whey", "whey|suero|evolate")),
         summary="La proteína whey más barata hoy es",
         summary_group="Whey",
@@ -120,6 +123,8 @@ CATEGORIES = (
 
 # Source of every product page, published as producto/<slug>/index.html.
 PRODUCT_TEMPLATE = "producto/index.html"
+
+RELATED_PRODUCTS = 5  # Links to other products in each product page.
 
 MIN_PRODUCTS = 10  # Detects a truncated sheet without blocking normal additions and removals.
 FETCH_ATTEMPTS = 3
@@ -591,10 +596,129 @@ def recorded_range(row: list[Cell]) -> tuple[str, str]:
     return NO_VALUE, NO_VALUE
 
 
-def render_product_page(
-    template: str, home: str, sheet: PriceSheet, row: list[Cell], page: ProductPage
+def euros(text: str) -> float | None:
+    match = re.fullmatch(r"([\d.]+,\d+) €", text)
+    return float(match[1].replace(".", "").replace(",", ".")) if match else None
+
+
+def percent(ratio: float) -> str:
+    return f"un {ratio:.0%}".replace("%", " %") if ratio >= 0.01 else "menos de un 1 %"
+
+
+def product_link(row: list[Cell], pages: ProductPages) -> str:
+    """Name and shop of a product, linked to its page if it has one. Only for product pages."""
+    name = f"{escape(row[PRODUCT].text)} de {escape(row[SHOP].text)}"
+    page = pages.get(product_key(row))
+    return f'<a href="../../{page.path}" class="underline underline-offset-2">{name}</a>' if page else name
+
+
+def describe_history(row: list[Cell]) -> str:
+    """Compare the price with the recorded minimum and maximum."""
+    if row[RATING].text == "Sin cambios de precio":
+        return "No hemos registrado ningún cambio de precio."
+    minimum_text, maximum_text = recorded_range(row)
+    price, minimum, maximum = euros(row[PRICE].text), euros(minimum_text), euros(maximum_text)
+    if not price or not minimum or not maximum:
+        return ""
+    if price <= minimum:
+        return f"Es su mínimo registrado, {percent(1 - price / maximum)} por debajo de su máximo ({maximum_text})."
+    day = row[MINIMUM_DATE].text
+    since = f", del {escape(day)}" if day not in ("", NO_VALUE) else ""
+    text = f"Está {percent(price / minimum - 1)} por encima de su mínimo registrado ({minimum_text}{since})"
+    if price >= maximum:
+        return f"{text} y en su máximo registrado."
+    return f"{text} y {percent(1 - price / maximum)} por debajo de su máximo ({maximum_text})."
+
+
+def describe_rank(sheet: PriceSheet, row: list[Cell], category: Category, pages: ProductPages) -> str:
+    """Compare the unit price with the available products of the same type."""
+    price = unit_price(row, category.unit)
+    if price is None or is_unavailable(row):
+        return ""
+    # Already sorted, so the first product of any selection is its cheapest one.
+    offers = [
+        other for other in category_products(sheet, category)
+        if not is_unavailable(other) and unit_price(other, category.unit) is not None
+    ]
+    if len(offers) < 2:
+        return ""
+    rank = 1 + sum(unit_price(other, category.unit) < price for other in offers)
+    others = f"las {len(offers)} {category.noun}s disponibles que comparamos por cantidad"
+    position = f"es la más barata de {others}" if rank == 1 else f"puesto {rank} de {others}, de más barata a más cara"
+    text = (
+        f"Sale a <strong>{row[UNIT_PRICE].text.split(' ')[0]} {category.unit_label}</strong>:"
+        f" {position}."
+    )
+    group = product_group(row, category)
+    if rank == 1 or group is None:
+        return text
+    cheapest = next(other for other in offers if product_group(other, category) == group)
+    if unit_price(cheapest, category.unit) == price:
+        return f"{text} Dentro de su tipo ({group}), ninguna sale más barata."
+    cheapest_price = cheapest[UNIT_PRICE].text.split(" ")[0]
+    return (
+        f"{text} La más barata de su tipo ({group}) es {product_link(cheapest, pages)},"
+        f" a {cheapest_price} {category.unit_label}."
+    )
+
+
+def render_product_summary(
+    sheet: PriceSheet, row: list[Cell], category: Category | None, pages: ProductPages
 ) -> str:
-    """Fill the product template. Every figure comes from the product's row in the sheet."""
+    name, shop, price = escape(row[PRODUCT].text), escape(row[SHOP].text), escape(row[PRICE].text)
+    if is_unavailable(row):
+        # The last price may be old, so it is not compared with anything.
+        sentences = [f"{name} no está disponible ahora mismo en {shop}. Su último precio conocido es {price}."]
+    else:
+        sentences = [f"{name} cuesta <strong>{price}</strong> en {shop}.", describe_history(row)]
+        if category:
+            sentences.append(describe_rank(sheet, row, category, pages))
+    return f'<p class="mt-1.5 text-slate-700 leading-relaxed">{" ".join(filter(None, sentences))}</p>'
+
+
+def render_related(sheet: PriceSheet, row: list[Cell], category: Category | None, pages: ProductPages) -> str:
+    """Link the available products next to this one: by unit price in a category, otherwise in the sheet's order."""
+    if category:
+        candidates = category_products(sheet, category)
+    else:
+        candidates = [other for other in sheet.products if product_type(other) == product_type(row)]
+    candidates = [
+        other for other in candidates
+        if other is row or (not is_unavailable(other) and product_key(other) in pages)
+    ]
+    index = next(position for position, other in enumerate(candidates) if other is row)
+    start = max(0, min(index - RELATED_PRODUCTS // 2, len(candidates) - RELATED_PRODUCTS - 1))
+    related = [other for other in candidates[start : start + RELATED_PRODUCTS + 1] if other is not row]
+    if not related:
+        return ""
+
+    items = []
+    for other in related:
+        text = f"{product_link(other, pages)}: {escape(other[PRICE].text)}"
+        if category and unit_price(other, category.unit) is not None:
+            text += f" ({other[UNIT_PRICE].text.split(' ')[0]} {category.unit_label})"
+        items.append(f"<li>{text}</li>")
+    if not category:
+        heading = "Otros suplementos que seguimos"
+    elif unit_price(row, category.unit) is None or is_unavailable(row):
+        heading = f"Otras {category.noun}s que seguimos"
+    else:
+        heading = f"{category.noun.capitalize()}s con un precio por cantidad parecido"
+    return (
+        f'<h2 class="mt-8 text-xl font-semibold text-brand-navy">{heading}</h2>'
+        f'\n      <ul class="mt-3 space-y-3 text-sm text-slate-700">{"".join(items)}</ul>'
+    )
+
+
+def render_product_page(
+    template: str,
+    home: str,
+    sheet: PriceSheet,
+    row: list[Cell],
+    page: ProductPage,
+    pages: ProductPages | None = None,
+) -> str:
+    """Fill the product template. Every figure comes from the sheet; `pages` are the products that can be linked."""
     shop, product = escape(page.shop), escape(page.product)
     category = next((category for category in CATEGORIES if category.product_type == product_type(row)), None)
     url = f"{SITE_URL}{page.path}"
@@ -659,6 +783,8 @@ def render_product_page(
         # "<" is escaped so that no text can close the script element.
         "product:structured_data": json.dumps(structured_data, ensure_ascii=False, indent=2).replace("<", "\\u003c"),
         "product:updated": escape(sheet.updated),
+        "product:summary": render_product_summary(sheet, row, category, pages or {}),
+        "product:related": render_related(sheet, row, category, pages or {}),
         "product:figures": "".join(
             f"<div><dt>{label}</dt><dd>{escape(value)}</dd></div>"
             for label, value in figures
@@ -713,7 +839,7 @@ def build(sheet_html: str, media: Path, output: Path, root: Path = ROOT) -> int:
         pages[path] = render_category((root / path).read_text(encoding="utf-8"), home, sheet, category, product_pages)
     template = (root / PRODUCT_TEMPLATE).read_text(encoding="utf-8")
     for key, page in product_pages.items():
-        pages[f"{page.path}index.html"] = render_product_page(template, home, sheet, rows[key], page)
+        pages[f"{page.path}index.html"] = render_product_page(template, home, sheet, rows[key], page, product_pages)
     urls = [f"{SITE_URL}{page.path}" for page in product_pages.values()]
     sitemap = add_lastmod(add_urls((root / "sitemap.xml").read_text(encoding="utf-8"), urls), sheet.updated_on)
     missing = [name for name in STATIC_FILES if not (root / name).is_file()]

@@ -54,6 +54,7 @@
 
       <h1 class="text-xl font-semibold text-brand-navy">Precio de <!-- product:name --> en <!-- product:shop --></h1>
       <p class="mt-1.5 text-xs text-slate-500"><!-- product:updated --></p>
+      <!-- product:summary -->
 
       <dl class="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-3 rounded-xl bg-white p-4 ring-1 ring-slate-200 [&_dt]:text-xs [&_dt]:text-slate-500 [&_dd]:font-semibold [&_dd]:text-brand-navy">
         <!-- product:figures -->
@@ -67,9 +68,12 @@
       </div>
       <p class="mt-1.5 text-xs text-slate-500 sm:hidden">Toca el gráfico para verlo a tamaño completo.</p>
       <p class="mt-3 text-sm text-slate-700 leading-relaxed">
-        El gráfico cubre como máximo los últimos 90 días. El mínimo y el máximo registrados cuentan desde que el tracker sigue
-        el producto, así que pueden ser anteriores y no coincidir con los del gráfico.
+        El gráfico cubre como máximo los últimos 90 días. El mínimo y el máximo registrados son los precios con stock más bajo y
+        más alto de los últimos 12 meses, o desde que seguimos el producto si es menos tiempo, así que pueden no coincidir con
+        los del gráfico.
       </p>
+
+      <!-- product:related -->
 
       <p class="mt-4">
         <a href="../../" class="inline-block py-1 font-medium text-brand-navy underline underline-offset-2">Todos los precios</a><!-- product:category_link -->
