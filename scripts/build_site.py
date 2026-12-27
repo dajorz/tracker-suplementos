@@ -59,7 +59,7 @@ HEADINGS = (
     "Disponibilidad (fecha del dato)",
     "Tipo",
 )
-SHOP, PRODUCT, RANGE, PRICE, UNIT_PRICE, _, RATING, MINIMUM_DATE, AVAILABILITY, TYPE = range(len(HEADINGS))
+SHOP, PRODUCT, RANGE, PRICE, UNIT_PRICE, CHANGE, RATING, MINIMUM_DATE, AVAILABILITY, TYPE = range(len(HEADINGS))
 
 # CSS class per rating, listed in the order the page shows them: best deals first.
 # The colours live in index.html, next to the legend that explains them and this order.
@@ -349,27 +349,71 @@ def product_type(row: list[Cell]) -> str:
     return next((key for key, label in PRODUCT_TYPES.items() if label == row[TYPE].text), "other")
 
 
-# The explicit ARIA roles keep the table semantics on narrow screens, where CSS lays rows out as cards.
-def render_product(row: list[Cell], pages: ProductPages | None = None, root_url: str = "") -> str:
+CHART_ICON = (
+    '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75"'
+    ' stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2v12h12M5 10l3-3 2 2 4-5"/></svg>'
+)
+
+
+def render_range(text: str, page: ProductPage | None, root_url: str) -> str:
+    """Render the recorded range, which CSS draws as a bar, linked to the product's chart if it has one."""
+    content = escape(text)
+    match = re.fullmatch(r"([\d.,]+ €) (\[([·●]+)\]) ([\d.,]+ €)", text)
+    if match and "●" in match[3]:
+        position = round(100 * match[3].index("●") / max(len(match[3]) - 1, 1))
+        content = (
+            f'<span>{match[1]}</span> <span class="price-bar" style="--position: {position}%">{match[2]}</span>'
+            f" <span>{match[4]}</span>"
+        )
+    if not page:
+        return f'<span class="price-range">{content}</span>'
+    if text in ("", NO_VALUE):  # The price has never changed.
+        text = content = "Ver gráfico"
+    label = f"{escape(text)}, histórico de {escape(page.product)}"
+    return (
+        f'<a class="price-range" href="{root_url}{page.path}" title="Ver gráfico de precios" aria-label="{label}">'
+        f"{content}{CHART_ICON}</a>"
+    )
+
+
+def is_routine(column: int, text: str, updated: str) -> bool:
+    """Whether the value is the expected one, so the page can play it down: no change, or available today."""
+    if column == CHANGE:
+        return re.match(r"[+-]?0,00 €", text) is not None
+    if column == AVAILABILITY and text.startswith("Disponible"):
+        date = re.search(r"\d{2}/\d{2}/\d{4}", text)
+        return date is None or date[0] in updated
+    return False
+
+
+# The explicit ARIA roles keep the table semantics, because CSS lays the rows out as grids.
+def render_product(
+    row: list[Cell], pages: ProductPages | None = None, root_url: str = "", updated: str = ""
+) -> str:
     """Render a table row. `root_url` is the relative URL from the page to the home page."""
     if row[TYPE].text not in PRODUCT_TYPES.values():
         print(f"::warning::Unknown type {row[TYPE].text!r} for {row[PRODUCT].text!r}; filtered as «Otros».")
+    page = (pages or {}).get(product_key(row))
     cells = []
     for column, cell in enumerate(row[:TYPE]):  # The type only feeds the filter.
         text = escape(cell.text)
-        page = (pages or {}).get(product_key(row)) if column == RANGE else None
-        if page:
-            if cell.text in ("", NO_VALUE):  # The price has never changed.
-                text = "Ver gráfico"
-            label = f"{text}, histórico de {escape(page.product)}"
-            cells.append(f'<td role="cell"><a href="{root_url}{page.path}" aria-label="{label}">{text}</a></td>')
-        elif column != PRODUCT:
-            empty = ' class="is-empty"' if cell.text in ("", NO_VALUE) else ""
-            cells.append(f'<td role="cell"{empty}>{text}</td>')
-        else:
+        if column == PRODUCT:
             if cell.link:
                 text = f'<a href="{escape(cell.link)}" target="_blank" rel="noopener noreferrer">{text}</a>'
             cells.append(f'<th scope="row" role="rowheader">{text}</th>')
+            continue
+        cell_class = ""
+        if cell.text in ("", NO_VALUE) and not (column == RANGE and page):
+            cell_class = ' class="is-empty"'
+        elif is_routine(column, cell.text, updated):
+            cell_class = ' class="is-routine"'
+        if column == RANGE:
+            text = render_range(cell.text, page, root_url)
+        elif column in (UNIT_PRICE, CHANGE):
+            text = re.sub(r" (\(.*\))$", r' <span class="is-detail">\1</span>', text)
+        elif column == RATING:
+            text = f"<span>{text}</span>"
+        cells.append(f'<td role="cell"{cell_class}>{text}</td>')
     css_class = row_class(row)
     class_attribute = f' class="{css_class}"' if css_class else ""
     data = f'data-type="{product_type(row)}" data-shop="{escape(row[SHOP].text)}"'
@@ -428,7 +472,7 @@ def render_table(
             f"          <caption><span>{escape(sheet.updated)}</span></caption>",
             f'          <thead role="rowgroup"><tr role="row">{headings}</tr></thead>',
             '          <tbody role="rowgroup">',
-            *(render_product(row, pages, root_url) for row in products),
+            *(render_product(row, pages, root_url, sheet.updated) for row in products),
             "          </tbody>",
             "        </table>",
             "      </div>",

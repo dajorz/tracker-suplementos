@@ -30,7 +30,7 @@ Rows are sorted by «Valoración», best deals first and unavailable products la
 
 The row colour comes from the «Valoración» and «Disponibilidad» columns, not from the sheet's own formatting. Colours are defined in the `<style>` block of `index.html`; keep the legend below the table in sync.
 
-Visitors can filter by type, shop and «Solo chollos» (the green rows). Shops and types come from the sheet; its «Tipo» column feeds the filter and is not shown in the table. A product with an unknown type goes to «Otros» and the run shows a warning. The chosen filters are kept in the visitor's browser (`localStorage`, key `price-filters`) and applied on the next visit. Without JavaScript the filters are not shown and the table is complete.
+Visitors can filter by type, shop and «Solo chollos» (the green products). Shops and types come from the sheet; its «Tipo» column feeds the filter and is not shown in the table. A product with an unknown type goes to «Otros» and the run shows a warning. The chosen filters are kept in the visitor's browser (`localStorage`, key `price-filters`) and applied on the next visit. Without JavaScript the filters are not shown and the table is complete.
 
 ## Category pages
 
@@ -40,7 +40,7 @@ The opening sentence and the «la más barata de cada tipo» list are generated.
 
 ## Product pages
 
-`/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days, which is also the image shown when the page is shared. In every table, «Rango de precios» links to it.
+`/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days, which is also the image shown when the page is shared. In every table, «Rango de precios» links to it and shows a chart icon.
 
 The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`), one `<slug>.png` per product and the workflow that starts the deployment. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
 
