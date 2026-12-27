@@ -162,6 +162,28 @@ class RenderTests(unittest.TestCase):
         self.assertIn('<td role="cell" class="is-empty">—</td>', row)
         self.assertIn('<td role="cell">14,53 €</td>', row)
 
+    def test_range_bar_marks_the_current_price(self):
+        cases = {"100% Real Whey Isolate": 0, "Creatina Monohidrato 200 Mesh": 33, "Creatina MicronPure": 100}
+        for product, position in cases.items():
+            with self.subTest(product=product):
+                self.assertIn(f'class="price-bar" style="--position: {position}%"', rendered_row(FIXTURE, product))
+        self.assertNotIn("price-bar", rendered_row(FIXTURE.replace("[·●········]", "[··········]"), "Isolate (2Kg)"))
+
+    def test_only_expected_values_are_played_down(self):
+        updated = "Última actualización: 25/12/2026 07:31 (hora de Madrid)"
+        cases = {
+            (build_site.CHANGE, "+0,00 € (+0,0 %)"): True,
+            (build_site.CHANGE, "-0,80 € (-5,2 %)"): False,
+            (build_site.CHANGE, "+10,00 € (+5,2 %)"): False,
+            (build_site.AVAILABILITY, "Disponible (25/12/2026)"): True,
+            (build_site.AVAILABILITY, "Disponible (24/12/2026)"): False,  # Old data stays visible.
+            (build_site.AVAILABILITY, "No disponible (25/12/2026)"): False,
+            (build_site.PRICE, "0,00 €"): False,
+        }
+        for (column, text), expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(build_site.is_routine(column, text, updated), expected)
+
     def test_unavailable_wins_over_minimum(self):
         html = FIXTURE.replace("Sin histórico suficiente", "En su mínimo registrado")
         self.assertIn('class="is-unavailable"', rendered_row(html, "Creatina Monohidrato 1000mg (240"))
@@ -188,7 +210,7 @@ class RenderTests(unittest.TestCase):
 
 class FilterTests(unittest.TestCase):
     def test_type_comes_from_the_sheet(self):
-        self.assertIn('data-type="creatine"', rendered_row(FIXTURE, ">13,90 €/kg (1 kg)<"))
+        self.assertIn('data-type="creatine"', rendered_row(FIXTURE, "Creatina Monohidrato 200 Mesh"))
         html = FIXTURE.replace("<td>Proteína</td>", "<td>Otros</td>")
         self.assertIn('data-type="other"', rendered_row(html, "Impact Diet Whey"))
 
@@ -413,11 +435,12 @@ class ProductPageTests(unittest.TestCase):
         table = build_site.render_table(sheet, pages=pages, root_url="../")
         self.assertEqual(table.count('href="../producto/'), 2)
         self.assertIn(
-            '<td role="cell"><a href="../producto/hsn-isolate-2kg/" aria-label="69,99 € [·●········] 93,91 €, histórico'
-            ' de 100% Whey Protein Isolate (2Kg)">69,99 € [·●········] 93,91 €</a></td>',
+            '<a class="price-range" href="../producto/hsn-isolate-2kg/" title="Ver gráfico de precios"'
+            ' aria-label="69,99 € [·●········] 93,91 €, histórico de 100% Whey Protein Isolate (2Kg)"><span>69,99 €</span>',
             table,
         )
-        self.assertIn('>Ver gráfico</a></td>', table)
+        self.assertIn('>Ver gráfico<svg ', table)
+        self.assertEqual(table.count("<svg "), 2)
         self.assertNotIn("producto/", build_site.render_table(sheet))
 
 
