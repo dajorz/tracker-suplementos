@@ -8,7 +8,7 @@ NutriChollos es un proyecto independiente mantenido por dajorz, ajeno a las tien
 
 - Tiendas: HSN, MyProtein, Prozis y Zumub.
 - Categorías: creatina monohidrato (incluida Creapure®), whey concentrada, whey isolate, clear whey, caseína y proteína de soja aislada.
-- Mínimo registrado: el precio más bajo observado desde que se sigue cada producto.
+- Mínimo registrado: el precio más bajo con stock visto en los últimos 12 meses, o desde que se sigue el producto si es menos tiempo.
 - €/100 g de proteína: el precio normalizado por el contenido proteico real, para comparar formatos distintos.
 - €/kg: la medida equivalente para la creatina en polvo, el precio dividido entre el peso neto. No es comparable con el €/100 g de proteína.
 
