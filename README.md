@@ -44,6 +44,8 @@ The opening sentence and the «la más barata de cada tipo» list are generated.
 
 The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`), one `<slug>.png` per product and the workflow that starts the deployment. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
 
+The opening paragraph (distance to the recorded minimum and maximum, and position by unit price among the available products of its type) and the links to other products are generated from the sheet, so that every page has its own text. The links go to the products next to it by unit price; those of type «Otros» follow the sheet's order.
+
 The daily price series is private. Only its image is published: never add it to the pages, the sheet or this repository.
 
 The text lives in `producto/index.html`, which is only a template; the script fills its `product:*` comments and adds the pages to the sitemap.
