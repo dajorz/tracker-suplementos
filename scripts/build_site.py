@@ -34,6 +34,9 @@ SHEET_URL = (
     "/pubhtml?gid=0&single=true&widget=false&headers=false&chrome=false"
 )
 
+# Page that GitHub Pages serves, at the requested URL, for any address that does not exist.
+NOT_FOUND_PAGE = "404.html"
+
 # Everything the site serves besides sitemap.xml, the HTML pages and the product charts. Files not listed here are not published.
 STATIC_FILES = (
     "tailwind.css",
@@ -123,6 +126,8 @@ CATEGORIES = (
 
 # Source of every product page, published as producto/<slug>/index.html.
 PRODUCT_TEMPLATE = "producto/index.html"
+
+MAX_TITLE_LENGTH = 60  # Longer product titles go without the brand.
 
 RELATED_PRODUCTS = 5  # Links to other products in each product page.
 
@@ -710,6 +715,30 @@ def render_related(sheet: PriceSheet, row: list[Cell], category: Category | None
     )
 
 
+def page_title(page: ProductPage) -> str:
+    title = f"{page.product} en {page.shop}: precio e histórico"
+    branded = f"{title} | NutriChollos"
+    return branded if len(branded) <= MAX_TITLE_LENGTH else title
+
+
+def product_data(row: list[Cell], page: ProductPage) -> dict | None:
+    """Product node with the shop's offer, or None if the price is unreadable. The seller is the shop, not this site."""
+    price = euros(row[PRICE].text)
+    if price is None:
+        print(f"::warning::Unreadable price for {page.product!r}: {row[PRICE].text!r}; it has no Product markup.")
+        return None
+    offer = {
+        "@type": "Offer",
+        "price": f"{price:.2f}",
+        "priceCurrency": "EUR",
+        "availability": f"https://schema.org/{'OutOfStock' if is_unavailable(row) else 'InStock'}",
+        "seller": {"@type": "Organization", "name": page.shop},
+    }
+    if row[PRODUCT].link:
+        offer["url"] = row[PRODUCT].link
+    return {"@type": "Product", "name": page.product, "url": f"{SITE_URL}{page.path}", "offers": offer}
+
+
 def render_product_page(
     template: str,
     home: str,
@@ -759,6 +788,8 @@ def render_product_page(
             },
         ],
     }
+    if product_node := product_data(row, page):
+        structured_data["@graph"].append(product_node)
 
     # Tailwind only sees the HTML pages: use here only classes that one of them already uses.
     link_class = "inline-block py-1 font-medium text-brand-navy underline underline-offset-2"
@@ -777,6 +808,7 @@ def render_product_page(
     width, height = page.chart_size
     chart_alt = f"Gráfico del precio de {product} en {shop} en los últimos 90 días"
     blocks = {
+        "product:title": escape(page_title(page)),
         "product:name": product,
         "product:shop": shop,
         "product:url": url,
@@ -837,6 +869,7 @@ def build(sheet_html: str, media: Path, output: Path, root: Path = ROOT) -> int:
     for category in CATEGORIES:
         path = f"{category.slug}/index.html"
         pages[path] = render_category((root / path).read_text(encoding="utf-8"), home, sheet, category, product_pages)
+    pages[NOT_FOUND_PAGE] = fill_template((root / NOT_FOUND_PAGE).read_text(encoding="utf-8"), home, {}, NOT_FOUND_PAGE)
     template = (root / PRODUCT_TEMPLATE).read_text(encoding="utf-8")
     for key, page in product_pages.items():
         pages[f"{page.path}index.html"] = render_product_page(template, home, sheet, rows[key], page, product_pages)

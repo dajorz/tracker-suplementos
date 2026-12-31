@@ -1,6 +1,6 @@
 # tracker-suplementos
 
-Landing page for the NutriChollos price tracker. `index.html` is the home page, `creatina/index.html` and `proteina/index.html` are the category pages, `producto/index.html` is the template of the product pages, and `tailwind.css` holds their generated utility classes. The only build step at deployment inserts the prices, generates the product pages and completes the sitemap.
+Landing page for the NutriChollos price tracker. `index.html` is the home page, `creatina/index.html` and `proteina/index.html` are the category pages, `producto/index.html` is the template of the product pages, `404.html` is the page for addresses that do not exist, and `tailwind.css` holds their generated utility classes. The only build step at deployment inserts the prices, generates the product pages and completes the sitemap.
 
 ## Deployment
 
@@ -8,7 +8,7 @@ The [Publish site](.github/workflows/publish.yml) workflow reads the published G
 
 GitHub Pages must be set to **Settings → Pages → Source: GitHub Actions**.
 
-Only `index.html`, the category pages, the product pages with their charts, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
+Only `index.html`, `404.html`, the category pages, the product pages with their charts, `sitemap.xml` and the files listed in `STATIC_FILES` in [scripts/build_site.py](scripts/build_site.py) are published. Add new public files to that list.
 
 Analytics uses GA4 measurement ID `G-Y49TC503Y9`, loaded by `index.html` only after the visitor accepts the cookie banner.
 
@@ -38,6 +38,10 @@ Visitors can filter by type, shop and «Solo chollos» (the green products). Sho
 
 The opening sentence and the «la más barata de cada tipo» list are generated. The groups (whey, casein, plant-based, Creapure®…) come from the product name, with the patterns in `CATEGORIES`. When a new product's name matches none, it is still in the table, but add its pattern so that it can be highlighted.
 
+## Page not found
+
+GitHub Pages serves `404.html` for any address that does not exist, such as the page of a product that is no longer tracked. It can appear at any depth, so its own URLs must start with `/`. It is not in the sitemap.
+
 ## Product pages
 
 `/producto/<slug>/` shows a product's figures, taken from its row in the sheet, and a chart of its last 90 days, which is also the image shown when the page is shared. In every table, «Rango de precios» links to it and shows a chart icon.
@@ -45,6 +49,8 @@ The opening sentence and the «la más barata de cada tipo» list are generated.
 The charts come from the `product-media` branch, which the price tracker overwrites every day with a single commit: `products.json` (`slug`, `shop` and `product`), one `<slug>.png` per product and the workflow that starts the deployment. The tracker decides which products have a page and their URL; `shop` and `product` must match the texts of the sheet. A product that is in the branch but not in the sheet gets no page, and the run shows a warning.
 
 The opening paragraph (distance to the recorded minimum and maximum, and position by unit price among the available products of its type) and the links to other products are generated from the sheet, so that every page has its own text. The links go to the products next to it by unit price; those of type «Otros» follow the sheet's order.
+
+The page's structured data describes the product and its current offer, with the shop as the seller. The title drops the brand when it would exceed 60 characters.
 
 The daily price series is private. Only its image is published: never add it to the pages, the sheet or this repository.
 

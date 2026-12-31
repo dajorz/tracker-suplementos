@@ -267,7 +267,7 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(
                 {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()},
                 {
-                    "index.html", "creatina/index.html", "proteina/index.html", "sitemap.xml", *build_site.STATIC_FILES,
+                    "index.html", "404.html", "creatina/index.html", "proteina/index.html", "sitemap.xml", *build_site.STATIC_FILES,
                     "producto/hsn-isolate-2kg/index.html", "producto/hsn-isolate-2kg/hsn-isolate-2kg.png",
                 },
             )
@@ -278,6 +278,16 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn("docs.google.com", page)
         self.assertIn('<link rel="stylesheet" href="tailwind.css">', page)
         self.assertNotIn("<script src=", page)
+
+    def test_not_found_page_works_at_any_depth(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "site"
+            build_site.build(FIXTURE, write_media(Path(folder) / "media", [ISOLATE]), output)
+            page = (output / "404.html").read_text(encoding="utf-8")
+        self.assertNotIn("<!-- shared:", page)
+        self.assertIn('<meta name="robots" content="noindex">', page)
+        for url in re.findall(r'(?:href|src)="([^"]+)"', page):
+            self.assertRegex(url, r"^(https://|/)")
 
     def test_sitemap_lists_every_page_with_the_sheet_date(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -405,6 +415,49 @@ class ProductPageTests(unittest.TestCase):
         head = self.render(ISOLATE).split("<style>")[0]
         self.assertNotIn("€", head)
         self.assertNotIn("/12/2026", head)
+
+    def test_title_drops_the_brand_when_it_does_not_fit(self):
+        for product, title in (
+            ("Omega 3X", "Omega 3X en HSN: precio e histórico | NutriChollos"),
+            (ISOLATE["product"], "100% Whey Protein Isolate (2Kg) en HSN: precio e histórico"),
+        ):
+            with self.subTest(product=product):
+                self.assertEqual(build_site.page_title(self.page({**ISOLATE, "product": product})), title)
+        page = self.render(ISOLATE)
+        self.assertEqual(page.count("100% Whey Protein Isolate (2Kg) en HSN: precio e histórico"), 3)
+
+    @staticmethod
+    def product_nodes(page):
+        data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page, re.S)[1])
+        return [node for node in data["@graph"] if node["@type"] == "Product"]
+
+    def test_product_markup_describes_the_offer_of_the_shop(self):
+        self.assertEqual(
+            self.product_nodes(self.render(ISOLATE)),
+            [
+                {
+                    "@type": "Product",
+                    "name": "100% Whey Protein Isolate (2Kg)",
+                    "url": "https://nutrichollos.es/producto/hsn-isolate-2kg/",
+                    "offers": {
+                        "@type": "Offer",
+                        "price": "72.99",
+                        "priceCurrency": "EUR",
+                        "availability": "https://schema.org/InStock",
+                        "seller": {"@type": "Organization", "name": "HSN"},
+                        "url": "https://www.hsnstore.com/marcas/raw-series/100-whey-protein-isolate-2kg-sin-sabor",
+                    },
+                }
+            ],
+        )
+        page = self.render(ISOLATE, FIXTURE.replace("Disponible (", "No disponible ("))
+        self.assertEqual(self.product_nodes(page)[0]["offers"]["availability"], "https://schema.org/OutOfStock")
+
+    def test_unreadable_price_has_no_product_markup_and_warns(self):
+        with contextlib.redirect_stdout(io.StringIO()) as log:
+            page = self.render(ISOLATE, FIXTURE.replace("72,99 €", "consultar"))
+        self.assertEqual(self.product_nodes(page), [])
+        self.assertIn("::warning::Unreadable price", log.getvalue())
 
     def test_breadcrumbs_follow_the_type(self):
         for type_, length in (("Proteína", 3), ("Otros", 2)):
